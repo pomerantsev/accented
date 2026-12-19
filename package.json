@@ -30,14 +30,14 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@changesets/changelog-github": "2.0.1",
-    "@changesets/cli": "3.1.0",
+    "@changesets/cli": "3.2.0",
     "@changesets/config": "4.1.0",
     "@playwright/test": "1.65.2",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "husky": "9.1.7",
-    "lint-staged": "17.6.3",
-    "rimraf": "6.1.4",
-    "tsx": "4.23.15",
+    "lint-staged": "17.7.0",
+    "rimraf": "6.1.5",
+    "tsx": "4.23.16",
     "typescript": "6.0.3"
   }
 }
