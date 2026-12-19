@@ -32,7 +32,7 @@
     "@changesets/changelog-github": "2.0.1",
     "@changesets/cli": "3.2.0",
     "@changesets/config": "4.1.0",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
