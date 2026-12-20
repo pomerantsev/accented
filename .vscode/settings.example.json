@@ -22,5 +22,11 @@
   /* Allows comments in the example file, which prevents VS Code's default validator from flagging issues in it. */
   "files.associations": {
     "settings.example.json": "jsonc"
-  }
+  },
+
+  /* Uses the native TypeScript 7 language server (requires the TypeScriptTeam.native-preview extension) */
+  "js/ts.experimental.useTsgo": true,
+
+  /* Uses the workspace's TypeScript version (the same one CI uses) rather than the extension's bundled one */
+  "js/ts.tsdk.path": "./node_modules/typescript"
 }
