@@ -4,6 +4,7 @@
     "biomejs.biome",
     "github.vscode-github-actions",
     "ms-playwright.playwright",
+    "TypeScriptTeam.native-preview",
     "unifiedjs.vscode-mdx"
   ]
 }

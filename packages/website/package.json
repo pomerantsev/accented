@@ -9,7 +9,7 @@
     "build": "astro build",
     "postbuild": "./scripts/generateRobots.mts",
     "preview": "netlify serve",
-    "check": "astro check",
+    "check": "astro sync && tsc --noEmit --runExternalCode",
     "test": "playwright test",
     "website:deploy": "netlify deploy --dir=packages/website/dist --no-build --prod",
     "db:generate": "drizzle-kit generate",
@@ -38,9 +38,10 @@
     "web-vitals": "6.2.3"
   },
   "devDependencies": {
-    "@astrojs/check": "0.9.12",
+    "@astrojs/ts-content-mapper": "0.2.1",
     "accented": "workspace:*",
     "drizzle-kit": "0.31.11",
-    "netlify-cli": "27.29.0"
+    "netlify-cli": "27.29.0",
+    "typescript": "7.1.2"
   }
 }
