@@ -10,5 +10,6 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["devapp", "common", "playground", "website"]
+  "ignore": ["devapp", "common", "playground", "website"],
+  "format": false
 }
