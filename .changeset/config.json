@@ -11,5 +11,6 @@
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
   "ignore": ["devapp", "common", "playground", "website"],
-  "format": false
+  "format": false,
+  "bumpVersionsWithWorkspaceProtocolOnly": true
 }
