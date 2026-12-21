@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { ConsoleMessage, Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { test } from './fixtures/test';
 
@@ -977,6 +977,8 @@ test.describe('Accented', () => {
         await expect(arg1).toEqual('Elements from callback:');
       });
 
+      // Besides being a functional test, this one guards performance:
+      // a scan after a mutation should only cover what changed, not the whole document.
       test('uses expected scan context', async ({ page }) => {
         await page.goto('?disable&no-console&scan-context&throttle-wait=100&no-leading');
         await page.getByRole('button', { name: 'Toggle Accented' }).click();
@@ -1185,81 +1187,146 @@ test.describe('Accented', () => {
     });
   });
 
+  /**
+   * These tests guard against performance regressions without relying on timing,
+   * which proved too noisy on CI to gate on (https://github.com/pomerantsev/accented/issues/496).
+   * Most of them instead check that Accented doesn't do more work than it should:
+   * how many scans run, and how much of the DOM gets rewritten.
+   * What each scan covers is checked in 'uses expected scan context'.
+   * The last one is the exception: a timing check with limits loose enough
+   * to only catch catastrophic regressions.
+   *
+   * All of them use a page with 1000 elements with issues,
+   * since that's where doing too much work becomes expensive.
+   */
   test.describe('performance', () => {
-    test.beforeEach(async ({ page }) => {
-      await page.goto('?disable&no-console&performance&throttle-wait=100&no-leading');
-    });
+    const scanContextPrefix = 'Scan context:';
+    const performancePrefix = 'Performance:';
 
-    type Duration = 'short' | 'long';
-
-    async function expectPerformance(
-      page: Page,
-      { scan, domUpdate }: { scan: Duration; domUpdate: Duration },
-    ) {
-      const consoleMessage = await page.waitForEvent('console');
-      const perfObject = await consoleMessage.args()[1]?.jsonValue();
-      const scanDuration = perfObject.scan;
-      const domUpdateDuration = perfObject.domUpdate;
-      // This is flaky and not very informative.
-      // Address it: https://github.com/pomerantsev/accented/issues/496
-      if (scan === 'short') {
-        await expect(scanDuration).toBeLessThan(600);
-      } else {
-        await expect(scanDuration).toBeGreaterThan(100);
-      }
-      if (domUpdate === 'short') {
-        await expect(domUpdateDuration).toBeLessThan(250);
-      } else {
-        await expect(domUpdateDuration).toBeGreaterThan(250);
-      }
+    /**
+     * Collects the console messages that the devapp logs from Accented's callback,
+     * one per scan.
+     */
+    function collectCallbackMessages(page: Page, prefix: string) {
+      const messages: Array<ConsoleMessage> = [];
+      page.on('console', (message) => {
+        if (message.text().startsWith(prefix)) {
+          messages.push(message);
+        }
+      });
+      return messages;
     }
 
-    test('does not take long to run with few elements', async ({ page }) => {
-      await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await expectPerformance(page, { scan: 'short', domUpdate: 'short' });
-    });
+    async function waitForScanCount(messages: Array<ConsoleMessage>, count: number) {
+      await expect.poll(() => messages.length).toBe(count);
+    }
 
-    test('does not take long to run when one element with an issue is added', async ({ page }) => {
+    test('does not scan again because of its own DOM changes', async ({ page }) => {
+      // Guards against Accented's own DOM changes (1000 triggers and highlight attributes here)
+      // getting picked up by the mutation observer and causing more scans, possibly endlessly.
+      const messages = collectCallbackMessages(page, scanContextPrefix);
+      await page.goto('?disable&no-console&scan-context&throttle-wait=100&no-leading');
       await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await page.waitForEvent('console');
-      await page.getByRole('button', { name: 'Add one element with an issue' }).click();
-      await expectPerformance(page, { scan: 'short', domUpdate: 'short' });
-    });
+      await waitForScanCount(messages, 1);
 
-    test('takes long to run with many elements with issues', async ({ page }) => {
-      await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await page.waitForEvent('console');
       await page.getByRole('button', { name: 'Add many elements with issues' }).click();
-      await expectPerformance(page, { scan: 'long', domUpdate: 'short' });
+      await waitForScanCount(messages, 2);
+
+      // Accented updates the DOM synchronously before the callback runs, and the mutation observer
+      // queues any changes it doesn't filter out right after that, before this click happens.
+      // So if any of Accented's own changes leaked through, the next scan would either run
+      // before the one for this mutation, or include the leaked nodes in its scan context.
+      await page.getByRole('button', { name: 'Add one element with an issue' }).click();
+      await waitForScanCount(messages, 3);
+      const scanContextIds = await messages[2]!
+        .args()[1]!
+        .evaluate((scanContext: Array<Element>) => scanContext.map((node) => node.id));
+      expect(scanContextIds).toEqual(['few-elements']);
     });
 
-    test('does not take long to run when one element is added to many elements with issues', async ({
+    test('only adds one highlight when one element with an issue is added to many', async ({
       page,
     }) => {
+      // Guards against the DOM updater redrawing existing highlights
+      // instead of only adding the new one.
+      const messages = collectCallbackMessages(page, performancePrefix);
+      await page.goto('?disable&no-console&performance&throttle-wait=100&no-leading');
       await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await page.waitForEvent('console');
+      await waitForScanCount(messages, 1);
       await page.getByRole('button', { name: 'Add many elements with issues' }).click();
-      await page.waitForEvent('console');
+      await waitForScanCount(messages, 2);
+
+      // The handle points to the live counts object in the page,
+      // kept alive by the observer's callback.
+      const domWriteCounts = await page.evaluateHandle(
+        ({ attrName, triggerName }) => {
+          const counts = { triggersAdded: 0, triggersRemoved: 0, attributeChanges: 0 };
+          const isTrigger = (node: Node) => node.nodeName.toLowerCase() === triggerName;
+          new MutationObserver((records) => {
+            for (const record of records) {
+              if (record.type === 'attributes') {
+                counts.attributeChanges++;
+              }
+              counts.triggersAdded += [...record.addedNodes].filter(isTrigger).length;
+              counts.triggersRemoved += [...record.removedNodes].filter(isTrigger).length;
+            }
+          }).observe(document, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: [attrName],
+          });
+          return counts;
+        },
+        { attrName: accentedDataAttr, triggerName: accentedTriggerElementName },
+      );
+
       await page.getByRole('button', { name: 'Add one element with an issue' }).click();
-      await expectPerformance(page, { scan: 'short', domUpdate: 'short' });
+      await waitForScanCount(messages, 3);
+
+      expect(await domWriteCounts.jsonValue()).toEqual({
+        triggersAdded: 1,
+        triggersRemoved: 0,
+        attributeChanges: 1,
+      });
     });
 
-    test('takes long to run with many elements with no issues', async ({ page }) => {
-      await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await page.waitForEvent('console');
-      await page.getByRole('button', { name: 'Add many elements with no issues' }).click();
-      await expectPerformance(page, { scan: 'long', domUpdate: 'short' });
-    });
+    test('does not get catastrophically slower', async ({ page }) => {
+      /**
+       * This only catches order-of-magnitude regressions, such as accidentally quadratic code.
+       * Smaller slowdowns can't be reliably caught on CI, where durations
+       * vary up to about 2× between jobs.
+       *
+       * The limits are 4× the slowest values seen on CI, rounded up to the next 500 ms
+       * (as collected in https://github.com/pomerantsev/accented/issues/496):
+       * - scan: 879 ms (WebKit, one element added to 1000 elements with issues) → 4000 ms.
+       * - domUpdate: 209 ms (1000 elements with issues added) → 1000 ms.
+       * The first scan of the page (before any elements are added) is checked against the same limits.
+       * It's far below them: it never exceeded the previous limits of 600 ms (scan)
+       * and 250 ms (domUpdate) in the 112 CI runs analyzed in #496.
+       */
+      const scanLimit = 4000;
+      const domUpdateLimit = 1000;
 
-    test('does not take long to run when one element is added to many elements with no issues', async ({
-      page,
-    }) => {
+      const messages = collectCallbackMessages(page, performancePrefix);
+      await page.goto('?disable&no-console&performance&throttle-wait=100&no-leading');
+      // The first scan of the page.
       await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await page.waitForEvent('console');
-      await page.getByRole('button', { name: 'Add many elements with no issues' }).click();
-      await page.waitForEvent('console');
+      await waitForScanCount(messages, 1);
+
+      // A scan of 1000 new elements with issues, and 1000 highlights added.
+      await page.getByRole('button', { name: 'Add many elements with issues' }).click();
+      await waitForScanCount(messages, 2);
+
+      // A scan after one more element is added to those 1000.
       await page.getByRole('button', { name: 'Add one element with an issue' }).click();
-      await expectPerformance(page, { scan: 'short', domUpdate: 'short' });
+      await waitForScanCount(messages, 3);
+
+      for (const message of messages) {
+        const { scan, domUpdate } = await message.args()[1]!.jsonValue();
+        expect(scan).toBeLessThan(scanLimit);
+        expect(domUpdate).toBeLessThan(domUpdateLimit);
+      }
     });
   });
 });
