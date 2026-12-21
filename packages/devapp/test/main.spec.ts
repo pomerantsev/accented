@@ -1256,10 +1256,11 @@ test.describe('Accented', () => {
       await page.getByRole('button', { name: 'Add many elements with issues' }).click();
       await waitForScanCount(messages, 2);
 
-      await page.evaluate(
+      // The handle points to the live counts object in the page,
+      // kept alive by the observer's callback.
+      const domWriteCounts = await page.evaluateHandle(
         ({ attrName, triggerName }) => {
           const counts = { triggersAdded: 0, triggersRemoved: 0, attributeChanges: 0 };
-          (window as unknown as { domWriteCounts: typeof counts }).domWriteCounts = counts;
           const isTrigger = (node: Node) => node.nodeName.toLowerCase() === triggerName;
           new MutationObserver((records) => {
             for (const record of records) {
@@ -1275,6 +1276,7 @@ test.describe('Accented', () => {
             attributes: true,
             attributeFilter: [attrName],
           });
+          return counts;
         },
         { attrName: accentedDataAttr, triggerName: accentedTriggerElementName },
       );
@@ -1282,10 +1284,11 @@ test.describe('Accented', () => {
       await page.getByRole('button', { name: 'Add one element with an issue' }).click();
       await waitForScanCount(messages, 3);
 
-      const counts = await page.evaluate(
-        () => (window as unknown as { domWriteCounts: Record<string, number> }).domWriteCounts,
-      );
-      expect(counts).toEqual({ triggersAdded: 1, triggersRemoved: 0, attributeChanges: 1 });
+      expect(await domWriteCounts.jsonValue()).toEqual({
+        triggersAdded: 1,
+        triggersRemoved: 0,
+        attributeChanges: 1,
+      });
     });
 
     test('does not get catastrophically slower', async ({ page }) => {
