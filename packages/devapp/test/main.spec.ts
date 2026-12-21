@@ -1200,6 +1200,7 @@ test.describe('Accented', () => {
    * since that's where doing too much work becomes expensive.
    */
   test.describe('performance', () => {
+    const scanContextPrefix = 'Scan context:';
     const performancePrefix = 'Performance:';
 
     /**
@@ -1220,22 +1221,27 @@ test.describe('Accented', () => {
       await expect.poll(() => messages.length).toBe(count);
     }
 
-    test('runs a single scan when many elements with issues are added', async ({ page }) => {
+    test('does not scan again because of its own DOM changes', async ({ page }) => {
       // Guards against Accented's own DOM changes (1000 triggers and highlight attributes here)
       // getting picked up by the mutation observer and causing more scans, possibly endlessly.
-      const messages = collectCallbackMessages(page, performancePrefix);
-      await page.goto('?disable&no-console&performance&throttle-wait=100&no-leading');
+      const messages = collectCallbackMessages(page, scanContextPrefix);
+      await page.goto('?disable&no-console&scan-context&throttle-wait=100&no-leading');
       await page.getByRole('button', { name: 'Toggle Accented' }).click();
       await waitForScanCount(messages, 1);
 
       await page.getByRole('button', { name: 'Add many elements with issues' }).click();
       await waitForScanCount(messages, 2);
 
-      // Long enough for any follow-up scan to show up:
-      // 20× the throttle wait, and over twice the slowest scan seen on CI (879 ms, see below).
-      // Too short a wait can only make this test miss a regression, never fail spuriously.
-      await page.waitForTimeout(2000);
-      expect(messages).toHaveLength(2);
+      // Accented updates the DOM synchronously before the callback runs, and the mutation observer
+      // queues any changes it doesn't filter out right after that, before this click happens.
+      // So if any of Accented's own changes leaked through, the next scan would either run
+      // before the one for this mutation, or include the leaked nodes in its scan context.
+      await page.getByRole('button', { name: 'Add one element with an issue' }).click();
+      await waitForScanCount(messages, 3);
+      const scanContextIds = await messages[2]!
+        .args()[1]!
+        .evaluate((scanContext: Array<Element>) => scanContext.map((node) => node.id));
+      expect(scanContextIds).toEqual(['few-elements']);
     });
 
     test('only adds one highlight when one element with an issue is added to many', async ({
