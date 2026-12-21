@@ -1,5 +1,19 @@
 # accented
 
+## 1.6.1
+
+### Dependencies
+
+- axe-core 4.14.1 ([#670](https://github.com/pomerantsev/accented/pull/670))
+
+- @preact/signals-core 1.15.0 ([#646](https://github.com/pomerantsev/accented/pull/646), [#695](https://github.com/pomerantsev/accented/pull/695))
+
+### Build
+
+- typescript 7.1.2 ([#698](https://github.com/pomerantsev/accented/pull/698))
+
+- TypeScript target: ES 2025 ([#686](https://github.com/pomerantsev/accented/pull/686))
+
 ## 1.6.0
 
 ### Minor Changes
