@@ -1313,12 +1313,16 @@ test.describe('Accented', () => {
        * (as collected in https://github.com/pomerantsev/accented/issues/496):
        * - scan: 879 ms (WebKit, one element added to 1000 elements with issues) → 4000 ms.
        * - domUpdate: 209 ms (1000 elements with issues added) → 1000 ms.
+       * The first scan of the page (before any elements are added) is checked against the same limits.
+       * It's far below them: it never exceeded the previous limits of 600 ms (scan)
+       * and 250 ms (domUpdate) in the 112 CI runs analyzed in #496.
        */
       const scanLimit = 4000;
       const domUpdateLimit = 1000;
 
       const messages = collectCallbackMessages(page, performancePrefix);
       await page.goto('?disable&no-console&performance&throttle-wait=100&no-leading');
+      // The first scan of the page.
       await page.getByRole('button', { name: 'Toggle Accented' }).click();
       await waitForScanCount(messages, 1);
 
@@ -1330,7 +1334,7 @@ test.describe('Accented', () => {
       await page.getByRole('button', { name: 'Add one element with an issue' }).click();
       await waitForScanCount(messages, 3);
 
-      for (const message of messages.slice(1)) {
+      for (const message of messages) {
         const { scan, domUpdate } = await message.args()[1]!.jsonValue();
         expect(scan).toBeLessThan(scanLimit);
         expect(domUpdate).toBeLessThan(domUpdateLimit);
