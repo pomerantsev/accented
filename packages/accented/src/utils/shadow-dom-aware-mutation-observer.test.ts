@@ -45,25 +45,26 @@ const assertMutationEquals = (mutation: MutationRecord, expected: MutationAssert
   }
 };
 
-const createAsyncMutationTest = (expectedMutations: number) => {
-  let mutationCount = 0;
-  let resolveTest: () => void;
-  const testComplete = new Promise<void>((resolve) => {
-    resolveTest = resolve;
+// Records the arguments of every observer callback call, so that tests can make all assertions
+// in the test body, after the fact, instead of inside the callback.
+const startObserving = (target: Node, options: MutationObserverInit) => {
+  const calls: Array<Array<MutationRecord>> = [];
+  const observer = createShadowDOMAwareMutationObserver('test', (mutations) => {
+    calls.push(mutations);
   });
+  observer.observe(target, options);
+  return calls;
+};
 
-  const handleMutation =
-    (callback: (mutations: MutationRecord[], count: number) => void) =>
-    (mutations: MutationRecord[]) => {
-      mutationCount++;
-      callback(mutations, mutationCount);
-
-      if (mutationCount === expectedMutations) {
-        resolveTest();
-      }
-    };
-
-  return { handleMutation, testComplete, getMutationCount: () => mutationCount };
+// Asserts that the callback was called exactly once per expected mutation,
+// each time with a single mutation record that matches the expectation.
+const assertCalls = (calls: Array<Array<MutationRecord>>, expected: Array<MutationAssertion>) => {
+  assert.equal(calls.length, expected.length);
+  for (const [index, expectedMutation] of expected.entries()) {
+    const mutations = calls[index]!;
+    assert.equal(mutations.length, 1);
+    assertMutationEquals(mutations[0]!, expectedMutation);
+  }
 };
 
 suite('ShadowDOMAwareMutationObserver', () => {
@@ -74,47 +75,33 @@ suite('ShadowDOMAwareMutationObserver', () => {
   });
 
   suite('inserting elements', () => {
-    test('fires when a node is inserted in an observed node', (_t, done) => {
+    test('fires when a node is inserted in an observed node', async () => {
       const { document } = createTestDOM();
       const container = document.querySelector('#container')!;
 
-      const observer = createShadowDOMAwareMutationObserver('test', (mutations) => {
-        assert.equal(mutations.length, 1);
-        assertMutationEquals(mutations[0]!, {
-          type: 'childList',
-          addedNodes: { length: 1, tagName: 'DIV' },
-        });
-
-        done();
-      });
-
-      observer.observe(container, { childList: true });
+      const calls = startObserving(container, { childList: true });
 
       const newDiv = document.createElement('div');
       container.appendChild(newDiv);
+      await waitForMutation();
+
+      assertCalls(calls, [{ type: 'childList', addedNodes: { length: 1, tagName: 'DIV' } }]);
     });
 
-    test('fires when a node is inserted in a shadow root of an observed element', (_t, done) => {
+    test('fires when a node is inserted in a shadow root of an observed element', async () => {
       const { document } = createTestDOM('<div id="container"><div id="host"></div></div>');
       const container = document.querySelector('#container')!;
       const host = document.querySelector('#host')!;
 
       const shadowRoot = host.attachShadow({ mode: 'open' });
 
-      const observer = createShadowDOMAwareMutationObserver('test', (mutations) => {
-        assert.equal(mutations.length, 1);
-        assertMutationEquals(mutations[0]!, {
-          type: 'childList',
-          addedNodes: { length: 1, tagName: 'DIV' },
-        });
-
-        done();
-      });
-
-      observer.observe(container, { childList: true });
+      const calls = startObserving(container, { childList: true });
 
       const newDiv = document.createElement('div');
       shadowRoot.appendChild(newDiv);
+      await waitForMutation();
+
+      assertCalls(calls, [{ type: 'childList', addedNodes: { length: 1, tagName: 'DIV' } }]);
     });
 
     // This is an unfortunate limitation: we cannot be notified when a shadow root is created
@@ -124,22 +111,16 @@ suite('ShadowDOMAwareMutationObserver', () => {
       const container = document.querySelector('#container')!;
       const host = document.querySelector('#host')!;
 
-      let callbackFired = false;
-      const observer = createShadowDOMAwareMutationObserver('test', () => {
-        callbackFired = true;
-      });
-
-      observer.observe(container, { childList: true, subtree: true });
+      const calls = startObserving(container, { childList: true, subtree: true });
 
       const shadowRoot = host.attachShadow({ mode: 'open' });
       const newDiv = document.createElement('div');
       shadowRoot.appendChild(newDiv);
-
       await waitForMutation();
 
       assert.equal(
-        callbackFired,
-        false,
+        calls.length,
+        0,
         'Callback should not have fired for shadow root created after observation',
       );
     });
@@ -150,44 +131,25 @@ suite('ShadowDOMAwareMutationObserver', () => {
       const { document } = createTestDOM();
       const container = document.querySelector('#container')!;
 
-      const { handleMutation, testComplete } = createAsyncMutationTest(2);
-
       const { element: hostElement, shadowRoot } = createElementWithShadowRoot(document);
       const wrapper = document.createElement('div');
       wrapper.appendChild(hostElement);
 
-      const observer = createShadowDOMAwareMutationObserver(
-        'test',
-        handleMutation((mutations, count) => {
-          assert.equal(mutations.length, 1);
-
-          if (count === 1) {
-            // First mutation: wrapper with descendant that has shadow root
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: container,
-              addedNodes: { length: 1, tagName: 'DIV' },
-            });
-          } else if (count === 2) {
-            // Second mutation: element added to the shadow root that was discovered
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: shadowRoot,
-              addedNodes: { length: 1, tagName: 'SPAN' },
-            });
-          }
-        }),
-      );
-
-      observer.observe(container, { childList: true, subtree: true });
+      const calls = startObserving(container, { childList: true, subtree: true });
 
       container.appendChild(wrapper);
       await waitForMutation();
 
       const shadowDiv = document.createElement('span');
       shadowRoot.appendChild(shadowDiv);
+      await waitForMutation();
 
-      await testComplete;
+      assertCalls(calls, [
+        // Wrapper with descendant that has shadow root
+        { type: 'childList', target: container, addedNodes: { length: 1, tagName: 'DIV' } },
+        // Element added to the shadow root that was discovered
+        { type: 'childList', target: shadowRoot, addedNodes: { length: 1, tagName: 'SPAN' } },
+      ]);
     });
 
     test('discovers shadow roots on directly added elements', async () => {
@@ -196,33 +158,9 @@ suite('ShadowDOMAwareMutationObserver', () => {
       const { document } = createTestDOM();
       const container = document.querySelector('#container')!;
 
-      const { handleMutation, testComplete } = createAsyncMutationTest(2);
       const { element: hostElement, shadowRoot } = createElementWithShadowRoot(document);
 
-      const observer = createShadowDOMAwareMutationObserver(
-        'test',
-        handleMutation((mutations, count) => {
-          assert.equal(mutations.length, 1);
-
-          if (count === 1) {
-            // First mutation: element with shadow root added directly
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: container,
-              addedNodes: { length: 1, tagName: 'DIV' },
-            });
-          } else if (count === 2) {
-            // Second mutation: element added to the shadow root on the directly added element
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: shadowRoot,
-              addedNodes: { length: 1, tagName: 'SPAN' },
-            });
-          }
-        }),
-      );
-
-      observer.observe(container, { childList: true, subtree: true });
+      const calls = startObserving(container, { childList: true, subtree: true });
 
       // Add element with shadow root directly to container
       // This should now work with the bug fix (previously didn't work)
@@ -231,15 +169,20 @@ suite('ShadowDOMAwareMutationObserver', () => {
 
       const shadowDiv = document.createElement('span');
       shadowRoot.appendChild(shadowDiv);
+      await waitForMutation();
 
-      await testComplete;
+      assertCalls(calls, [
+        // Element with shadow root added directly
+        { type: 'childList', target: container, addedNodes: { length: 1, tagName: 'DIV' } },
+        // Element added to the shadow root on the directly added element
+        { type: 'childList', target: shadowRoot, addedNodes: { length: 1, tagName: 'SPAN' } },
+      ]);
     });
 
     test('discovers and observes nested shadow roots (two levels deep)', async () => {
       const { document } = createTestDOM();
       const container = document.querySelector('#container')!;
 
-      const { handleMutation, testComplete } = createAsyncMutationTest(3);
       const { element: outerElement, shadowRoot: outerShadowRoot } =
         createElementWithShadowRoot(document);
       const { element: innerElement, shadowRoot: innerShadowRoot } = createElementWithShadowRoot(
@@ -247,37 +190,7 @@ suite('ShadowDOMAwareMutationObserver', () => {
         'span',
       );
 
-      const observer = createShadowDOMAwareMutationObserver(
-        'test',
-        handleMutation((mutations, count) => {
-          assert.equal(mutations.length, 1);
-
-          if (count === 1) {
-            // First mutation: outer element with shadow root added
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: container,
-              addedNodes: { length: 1, tagName: 'DIV' },
-            });
-          } else if (count === 2) {
-            // Second mutation: inner element with nested shadow root added to outer shadow root
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: outerShadowRoot,
-              addedNodes: { length: 1, tagName: 'SPAN' },
-            });
-          } else if (count === 3) {
-            // Third mutation: element added to nested (inner) shadow root
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: innerShadowRoot,
-              addedNodes: { length: 1, tagName: 'P' },
-            });
-          }
-        }),
-      );
-
-      observer.observe(container, { childList: true, subtree: true });
+      const calls = startObserving(container, { childList: true, subtree: true });
 
       container.appendChild(outerElement);
       await waitForMutation();
@@ -287,8 +200,16 @@ suite('ShadowDOMAwareMutationObserver', () => {
 
       const deepElement = document.createElement('p');
       innerShadowRoot.appendChild(deepElement);
+      await waitForMutation();
 
-      await testComplete;
+      assertCalls(calls, [
+        // Outer element with shadow root added
+        { type: 'childList', target: container, addedNodes: { length: 1, tagName: 'DIV' } },
+        // Inner element with nested shadow root added to outer shadow root
+        { type: 'childList', target: outerShadowRoot, addedNodes: { length: 1, tagName: 'SPAN' } },
+        // Element added to nested (inner) shadow root
+        { type: 'childList', target: innerShadowRoot, addedNodes: { length: 1, tagName: 'P' } },
+      ]);
     });
   });
 
@@ -298,34 +219,7 @@ suite('ShadowDOMAwareMutationObserver', () => {
       const { document } = createTestDOM();
       const container = document.querySelector('#container')!;
 
-      const { handleMutation, testComplete, getMutationCount } = createAsyncMutationTest(2);
-
-      const observer = createShadowDOMAwareMutationObserver(
-        'test',
-        handleMutation((mutations, count) => {
-          assert.equal(mutations.length, 1);
-
-          if (count === 1) {
-            // First mutation: element added to container
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: container,
-              addedNodes: { length: 1, tagName: 'DIV' },
-            });
-          } else if (count === 2) {
-            // Second mutation: element removed from container
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: container,
-              removedNodes: { length: 1, tagName: 'DIV' },
-            });
-          } else {
-            throw new Error(`Unexpected mutation count: ${count}`);
-          }
-        }),
-      );
-
-      observer.observe(container, { childList: true, subtree: true });
+      const calls = startObserving(container, { childList: true, subtree: true });
 
       const testElement = document.createElement('div');
       container.appendChild(testElement);
@@ -337,52 +231,23 @@ suite('ShadowDOMAwareMutationObserver', () => {
       // Add element to the removed element (should NOT trigger mutation)
       const childElement = document.createElement('span');
       testElement.appendChild(childElement);
-
-      await testComplete;
       await waitForMutation();
-      assert.equal(getMutationCount(), 2);
+
+      assertCalls(calls, [
+        // Element added to container
+        { type: 'childList', target: container, addedNodes: { length: 1, tagName: 'DIV' } },
+        // Element removed from container
+        { type: 'childList', target: container, removedNodes: { length: 1, tagName: 'DIV' } },
+      ]);
     });
 
     test('does not fire when elements are added to shadow roots of removed hosts', async () => {
       const { document } = createTestDOM();
       const container = document.querySelector('#container')!;
 
-      const { handleMutation, testComplete, getMutationCount } = createAsyncMutationTest(3);
       const { element: shadowHost, shadowRoot } = createElementWithShadowRoot(document);
 
-      const observer = createShadowDOMAwareMutationObserver(
-        'test',
-        handleMutation((mutations, count) => {
-          assert.equal(mutations.length, 1);
-
-          if (count === 1) {
-            // First mutation: shadow host added to container
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: container,
-              addedNodes: { length: 1, tagName: 'DIV' },
-            });
-          } else if (count === 2) {
-            // Second mutation: element added to shadow root
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: shadowRoot,
-              addedNodes: { length: 1, tagName: 'SPAN' },
-            });
-          } else if (count === 3) {
-            // Third mutation: shadow host removed from container
-            assertMutationEquals(mutations[0]!, {
-              type: 'childList',
-              target: container,
-              removedNodes: { length: 1, tagName: 'DIV' },
-            });
-          } else {
-            throw new Error(`Unexpected mutation count: ${count}`);
-          }
-        }),
-      );
-
-      observer.observe(container, { childList: true, subtree: true });
+      const calls = startObserving(container, { childList: true, subtree: true });
 
       container.appendChild(shadowHost);
       await waitForMutation();
@@ -397,10 +262,16 @@ suite('ShadowDOMAwareMutationObserver', () => {
       // Add another element to the shadow root of removed host (should NOT trigger mutation)
       const anotherShadowChild = document.createElement('p');
       shadowRoot.appendChild(anotherShadowChild);
-
-      await testComplete;
       await waitForMutation();
-      assert.equal(getMutationCount(), 3);
+
+      assertCalls(calls, [
+        // Shadow host added to container
+        { type: 'childList', target: container, addedNodes: { length: 1, tagName: 'DIV' } },
+        // Element added to shadow root
+        { type: 'childList', target: shadowRoot, addedNodes: { length: 1, tagName: 'SPAN' } },
+        // Shadow host removed from container
+        { type: 'childList', target: container, removedNodes: { length: 1, tagName: 'DIV' } },
+      ]);
     });
   });
 });
