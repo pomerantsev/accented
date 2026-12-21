@@ -239,18 +239,6 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  a:active {
-    --background-color: oklch(from var(--color-text) l c h / 0.1);
-    background-color: var(--background-color);
-    box-shadow: 0 0 0 0.3em var(--background-color);
-  }
-
-  @media (hover: hover) {
-    a:hover {
-      text-decoration-color: var(--color-text);
-    }
-  }
-
   :is(h2, h3, h4) a {
     text-decoration-line: none;
 
@@ -265,6 +253,18 @@
         text-decoration-line: underline;
         text-decoration-color: var(--color-text);
       }
+    }
+  }
+
+  a:active {
+    --background-color: oklch(from var(--color-text) l c h / 0.1);
+    background-color: var(--background-color);
+    box-shadow: 0 0 0 0.3em var(--background-color);
+  }
+
+  @media (hover: hover) {
+    a:hover {
+      text-decoration-color: var(--color-text);
     }
   }
 
@@ -300,10 +300,25 @@
     padding-inline: var(--space-s);
     padding-block: var(--space-s);
 
-    copy-code & {
-      /* Make space for the copy button */
-      padding-block-start: calc(1em + var(--space-s));
+    @media (forced-colors: active) {
+      border: 1px solid;
     }
+  }
+
+  .note {
+    background-color: light-dark(oklch(0.98 0.16 90), oklch(0.3 0.16 90));
+
+    &::before {
+      content: "Note";
+      display: block;
+      font-size: var(--size-step-1);
+      font-weight: 600;
+    }
+  }
+
+  copy-code :is(.astro-code, .shiki) {
+    /* Make space for the copy button */
+    padding-block-start: calc(1em + var(--space-s));
   }
 
   copy-code button.copy {
@@ -320,28 +335,6 @@
         outline: 2px dashed var(--color-primary);
         outline-offset: 0.3ex;
       }
-    }
-  }
-
-  .note {
-    background-color: light-dark(oklch(0.98 0.16 90), oklch(0.3 0.16 90));
-
-    @media (forced-colors: active) {
-      border: 1px solid;
-    }
-
-    &::before {
-      content: "Note";
-      display: block;
-      font-size: var(--size-step-1);
-      font-weight: 600;
-    }
-  }
-
-  .astro-code,
-  .shiki {
-    @media (forced-colors: active) {
-      border: 1px solid;
     }
   }
 
