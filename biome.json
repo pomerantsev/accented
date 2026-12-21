@@ -29,6 +29,7 @@
       },
       "nursery": {},
       "style": {
+        "noDescendingSpecificity": "error",
         "noNonNullAssertion": "off",
         "useImportType": "error"
       },
