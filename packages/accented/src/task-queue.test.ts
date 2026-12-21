@@ -1,14 +1,32 @@
 import assert from 'node:assert/strict';
-import { mock, suite, test } from 'node:test';
+import { afterEach, beforeEach, mock, suite, test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { TaskQueue } from './task-queue';
 
-const wait = (duration: number) => new Promise((resolve) => setTimeout(resolve, duration));
+// TaskQueue schedules new timers from promise continuations, so a single `mock.timers.tick(duration)`
+// would miss timers created mid-way. Advancing 1 ms at a time and draining microtasks
+// after each step lets every continuation run (and schedule its timers) at the right simulated time.
+// `setImmediate` isn't mocked, and it only resolves once the microtask queue is empty.
+const wait = async (duration: number) => {
+  for (let i = 0; i < duration; i++) {
+    mock.timers.tick(1);
+    await setImmediate();
+  }
+};
 
 const createAsyncCallback = (duration: number) =>
   mock.fn(() => new Promise((resolve) => setTimeout(resolve, duration)));
 
 suite('TaskQueue', () => {
+  beforeEach(() => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+  });
+
+  afterEach(() => {
+    mock.timers.reset();
+  });
+
   test('callback is not called after a TaskQueue is created, even after a timeout', async () => {
     const asyncCallback = createAsyncCallback(0);
     new TaskQueue(asyncCallback, { wait: 50, leading: true });

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, suite, test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { createShadowDOMAwareMutationObserver } from './shadow-dom-aware-mutation-observer';
 
@@ -15,7 +16,9 @@ const createTestDOM = (html = '<div id="container"></div>') => {
   return { dom, document: dom.window.document };
 };
 
-const waitForMutation = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
+// jsdom delivers mutation records in a microtask, and `setImmediate` resolves
+// only after the microtask queue has been drained.
+const waitForMutation = () => setImmediate();
 
 const createElementWithShadowRoot = (document: Document, tagName = 'div') => {
   const element = document.createElement(tagName);
@@ -116,7 +119,7 @@ suite('ShadowDOMAwareMutationObserver', () => {
 
     // This is an unfortunate limitation: we cannot be notified when a shadow root is created
     // in the observed DOM. When that happens, the whole shadow root subtree will stay unobserved.
-    test('does not fire when a node is inserted in a shadow root created after observer starts', (_t, done) => {
+    test('does not fire when a node is inserted in a shadow root created after observer starts', async () => {
       const { document } = createTestDOM('<div id="container"><div id="host"></div></div>');
       const container = document.querySelector('#container')!;
       const host = document.querySelector('#host')!;
@@ -124,7 +127,6 @@ suite('ShadowDOMAwareMutationObserver', () => {
       let callbackFired = false;
       const observer = createShadowDOMAwareMutationObserver('test', () => {
         callbackFired = true;
-        done(new Error('Callback should not have fired'));
       });
 
       observer.observe(container, { childList: true, subtree: true });
@@ -133,14 +135,13 @@ suite('ShadowDOMAwareMutationObserver', () => {
       const newDiv = document.createElement('div');
       shadowRoot.appendChild(newDiv);
 
-      setTimeout(() => {
-        assert.equal(
-          callbackFired,
-          false,
-          'Callback should not have fired for shadow root created after observation',
-        );
-        done();
-      }, 50);
+      await waitForMutation();
+
+      assert.equal(
+        callbackFired,
+        false,
+        'Callback should not have fired for shadow root created after observation',
+      );
     });
 
     test('discovers shadow roots when descendants with shadow roots are added', async () => {
@@ -297,8 +298,7 @@ suite('ShadowDOMAwareMutationObserver', () => {
       const { document } = createTestDOM();
       const container = document.querySelector('#container')!;
 
-      const { handleMutation, testComplete } = createAsyncMutationTest(2);
-      let completionScheduled = false;
+      const { handleMutation, testComplete, getMutationCount } = createAsyncMutationTest(2);
 
       const observer = createShadowDOMAwareMutationObserver(
         'test',
@@ -319,11 +319,6 @@ suite('ShadowDOMAwareMutationObserver', () => {
               target: container,
               removedNodes: { length: 1, tagName: 'DIV' },
             });
-
-            // Schedule completion check to ensure no third mutation occurs
-            if (!completionScheduled) {
-              completionScheduled = true;
-            }
           } else {
             throw new Error(`Unexpected mutation count: ${count}`);
           }
@@ -344,15 +339,16 @@ suite('ShadowDOMAwareMutationObserver', () => {
       testElement.appendChild(childElement);
 
       await testComplete;
+      await waitForMutation();
+      assert.equal(getMutationCount(), 2);
     });
 
     test('does not fire when elements are added to shadow roots of removed hosts', async () => {
       const { document } = createTestDOM();
       const container = document.querySelector('#container')!;
 
-      const { handleMutation, testComplete } = createAsyncMutationTest(3);
+      const { handleMutation, testComplete, getMutationCount } = createAsyncMutationTest(3);
       const { element: shadowHost, shadowRoot } = createElementWithShadowRoot(document);
-      let completionScheduled = false;
 
       const observer = createShadowDOMAwareMutationObserver(
         'test',
@@ -380,11 +376,6 @@ suite('ShadowDOMAwareMutationObserver', () => {
               target: container,
               removedNodes: { length: 1, tagName: 'DIV' },
             });
-
-            // Schedule completion check to ensure no fourth mutation occurs
-            if (!completionScheduled) {
-              completionScheduled = true;
-            }
           } else {
             throw new Error(`Unexpected mutation count: ${count}`);
           }
@@ -408,6 +399,8 @@ suite('ShadowDOMAwareMutationObserver', () => {
       shadowRoot.appendChild(anotherShadowChild);
 
       await testComplete;
+      await waitForMutation();
+      assert.equal(getMutationCount(), 3);
     });
   });
 });
