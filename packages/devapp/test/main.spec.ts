@@ -977,6 +977,8 @@ test.describe('Accented', () => {
         await expect(arg1).toEqual('Elements from callback:');
       });
 
+      // Besides being a functional test, this one guards performance:
+      // a scan after a mutation should only cover what changed, not the whole document.
       test('uses expected scan context', async ({ page }) => {
         await page.goto('?disable&no-console&scan-context&throttle-wait=100&no-leading');
         await page.getByRole('button', { name: 'Toggle Accented' }).click();
@@ -1189,7 +1191,8 @@ test.describe('Accented', () => {
    * These tests guard against performance regressions without relying on timing,
    * which proved too noisy on CI to gate on (https://github.com/pomerantsev/accented/issues/496).
    * Most of them instead check that Accented doesn't do more work than it should:
-   * how many scans run, what each scan covers, and how much of the DOM gets rewritten.
+   * how many scans run, and how much of the DOM gets rewritten.
+   * What each scan covers is checked in 'uses expected scan context'.
    * The last one is the exception: a timing check with limits loose enough
    * to only catch catastrophic regressions.
    *
@@ -1197,7 +1200,6 @@ test.describe('Accented', () => {
    * since that's where doing too much work becomes expensive.
    */
   test.describe('performance', () => {
-    const scanContextPrefix = 'Scan context:';
     const performancePrefix = 'Performance:';
 
     /**
@@ -1217,29 +1219,6 @@ test.describe('Accented', () => {
     async function waitForScanCount(messages: Array<ConsoleMessage>, count: number) {
       await expect.poll(() => messages.length).toBe(count);
     }
-
-    test('scans only the mutated container, even with many elements on the page', async ({
-      page,
-    }) => {
-      // Guards against scans growing beyond what changed, e.g. to the whole document.
-      const messages = collectCallbackMessages(page, scanContextPrefix);
-      await page.goto('?disable&no-console&scan-context&throttle-wait=100&no-leading');
-      await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await waitForScanCount(messages, 1);
-
-      const getScanContextIds = (message: ConsoleMessage) =>
-        message
-          .args()[1]!
-          .evaluate((scanContext: Array<Element>) => scanContext.map((node) => node.id));
-
-      await page.getByRole('button', { name: 'Add many elements with issues' }).click();
-      await waitForScanCount(messages, 2);
-      expect(await getScanContextIds(messages[1]!)).toEqual(['many-elements']);
-
-      await page.getByRole('button', { name: 'Add one element with an issue' }).click();
-      await waitForScanCount(messages, 3);
-      expect(await getScanContextIds(messages[2]!)).toEqual(['few-elements']);
-    });
 
     test('runs a single scan when many elements with issues are added', async ({ page }) => {
       // Guards against Accented's own DOM changes (1000 triggers and highlight attributes here)
