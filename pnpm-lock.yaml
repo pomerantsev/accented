@@ -98,8 +98,8 @@ importers:
         specifier: 6.3.1
         version: 6.3.1(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       accented:
-        specifier: 1.6.0
-        version: 1.6.0
+        specifier: 1.6.1
+        version: 1.6.1
       autoprefixer:
         specifier: 10.7.1
         version: 10.7.1(postcss@8.5.35)
@@ -2937,8 +2937,8 @@ packages:
   abstract-logging@2.0.1:
     resolution: {integrity: sha512-2BjRTZxTPvheOvGbBslFSYOUkr+SjPtOnrLP33f+VIWLzezQpZcqVg7ja3L4dBXmzzgwT+a029jRx5PCi3JuiA==}
 
-  accented@1.6.0:
-    resolution: {integrity: sha512-zOSQmrKab3wwKhCmtqtfqhd23eazltKUyXA0AFg/wYjJDU+mS/QKC3i+SXAPOILMjzvBG3hQJOXWodY3PK5F2w==}
+  accented@1.6.1:
+    resolution: {integrity: sha512-5B+TfqaDQ/7v7EQMFn9UVkvTTDasoq91acNK8UEBfJUujz88dCxOAYwRarY/CFB2DPxB5tLIwF1B0ZTuYlVUwQ==}
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -9607,7 +9607,7 @@ snapshots:
 
   abstract-logging@2.0.1: {}
 
-  accented@1.6.0:
+  accented@1.6.1:
     dependencies:
       '@preact/signals-core': 1.15.0
       axe-core: 4.14.1
