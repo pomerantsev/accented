@@ -88,8 +88,20 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Extracted version: $VERSION"
 
+      # npm registry metadata can lag behind a publish by a few minutes,
+      # so retry for up to 5 minutes until the new version resolves.
       - name: Update playground dependency
-        run: pnpm -F playground add -D accented@${{ steps.version.outputs.version }}
+        run: |
+          VERSION=${{ steps.version.outputs.version }}
+          for attempt in $(seq 1 10); do
+            if pnpm -F playground add -D "accented@$VERSION"; then
+              exit 0
+            fi
+            echo "Attempt $attempt failed, retrying in 30s"
+            sleep 30
+          done
+          echo "Could not install accented@$VERSION within 5 minutes"
+          exit 1
 
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@v8
