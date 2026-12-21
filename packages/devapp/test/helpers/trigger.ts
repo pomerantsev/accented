@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { ElementHandle, Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 
 export async function getTriggerContainer(page: Page, locator: Locator) {
@@ -7,8 +7,24 @@ export async function getTriggerContainer(page: Page, locator: Locator) {
   return await page.locator(`accented-trigger[data-id="${id}"]`);
 }
 
-export async function getTrigger(triggerContainer: Locator) {
-  return await triggerContainer.locator('#trigger');
+/**
+ * Returns the trigger button, which is inside the trigger container's closed shadow root.
+ * Locators can't reach into closed shadow roots, so this returns an element handle instead.
+ * It works with the `page` fixture from `../fixtures/test`, which records closed shadow roots.
+ */
+export async function getTrigger(triggerContainer: Locator): Promise<ElementHandle<HTMLElement>> {
+  const handle = await triggerContainer.evaluateHandle((container) => {
+    const trigger = window.__closedShadowRoots?.get(container)?.getElementById('trigger');
+    if (!trigger) {
+      throw new Error('Trigger button not found in the trigger container’s closed shadow root.');
+    }
+    return trigger;
+  });
+  const trigger = handle.asElement();
+  if (!trigger) {
+    throw new Error('Expected the trigger to be an element.');
+  }
+  return trigger;
 }
 
 export async function getTransform(element: Locator) {
@@ -18,9 +34,7 @@ export async function getTransform(element: Locator) {
 }
 
 async function getBoundingClientRect(element: Locator) {
-  return await element.evaluate((el) => {
-    return (el as Element).getBoundingClientRect();
-  });
+  return await element.evaluate((el) => el.getBoundingClientRect());
 }
 
 export async function expectElementAndTriggerToBeAligned(
@@ -39,7 +53,7 @@ export async function expectElementAndTriggerToBeAligned(
     el.style.setProperty('margin-block-start', '0');
   });
 
-  const triggerRect = await getBoundingClientRect(trigger);
+  const triggerRect = await trigger.evaluate((el) => el.getBoundingClientRect());
 
   // We check for approximate equality because some browsers may not line the elements up precisely.
   expect(triggerRect[side]).toBeGreaterThan(elementRect[side] - 2);

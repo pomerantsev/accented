@@ -1,4 +1,4 @@
-import type { ConsoleMessage, Locator, Page } from '@playwright/test';
+import type { ConsoleMessage, ElementHandle, Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { test } from './fixtures/test';
 
@@ -37,14 +37,18 @@ test.describe('Accented', () => {
       test('triggers have meaningful accessible names', async ({ page }) => {
         await page.goto('/');
         await page.locator(accentedSelector).first().waitFor();
-        const htmlTriggerCount = await page
-          .getByRole('button', { name: 'Accessibility issues in html' })
-          .count();
-        await expect(htmlTriggerCount).toBe(1);
-        const buttonTriggerCount = await page
-          .getByRole('button', { name: 'Accessibility issues in button' })
-          .count();
-        await expect(buttonTriggerCount).toBeGreaterThan(1);
+        // Role-based locators can't reach into the triggers' closed shadow roots,
+        // so this reads the trigger buttons' aria-label, which is their accessible name.
+        const names = await page.locator(accentedTriggerElementName).evaluateAll((containers) =>
+          containers.map((container) => {
+            const trigger = window.__closedShadowRoots?.get(container)?.getElementById('trigger');
+            return trigger instanceof HTMLButtonElement ? trigger.getAttribute('aria-label') : null;
+          }),
+        );
+        expect(names.filter((name) => name === 'Accessibility issues in html')).toHaveLength(1);
+        expect(
+          names.filter((name) => name === 'Accessibility issues in button').length,
+        ).toBeGreaterThan(1);
       });
 
       test('an element with issues can still be interacted with', async ({ page }) => {
@@ -323,26 +327,32 @@ test.describe('Accented', () => {
       const button2TriggerContainer = await getTriggerContainer(page, button2);
       const button2Trigger = await getTrigger(button2TriggerContainer);
 
-      async function expectToBeHiddenOutsideScrollableRegion(element: Locator) {
-        await expect(element).not.toBeVisible();
+      // The trigger buttons are element handles (see getTrigger), which web-first assertions
+      // like toBeVisible() don't accept, hence the polling.
+      async function expectToBeVisible(element: Locator | ElementHandle) {
+        await expect.poll(() => element.isVisible()).toBe(true);
+      }
+
+      async function expectToBeHiddenOutsideScrollableRegion(element: Locator | ElementHandle) {
+        await expect.poll(() => element.isVisible()).toBe(false);
       }
 
       await scrollableRegion.scrollIntoViewIfNeeded();
       await page.waitForTimeout(200);
-      await expect(button1Trigger).toBeVisible();
+      await expectToBeVisible(button1Trigger);
       await expectElementAndTriggerToBeAligned(button1, button1TriggerContainer);
       await expectToBeHiddenOutsideScrollableRegion(button2Trigger);
 
       await scrollableRegion.evaluate((element) => element.scrollBy(0, 10));
       await page.waitForTimeout(200);
-      await expect(button1Trigger).toBeVisible();
+      await expectToBeVisible(button1Trigger);
       await expectElementAndTriggerToBeAligned(button1, button1TriggerContainer);
       await expectToBeHiddenOutsideScrollableRegion(button2Trigger);
 
       await button2.scrollIntoViewIfNeeded();
       await page.waitForTimeout(200);
       await expectToBeHiddenOutsideScrollableRegion(button1TriggerContainer);
-      await expect(button2Trigger).toBeVisible();
+      await expectToBeVisible(button2Trigger);
       await expectElementAndTriggerToBeAligned(button2, button2TriggerContainer);
     });
 
@@ -1289,6 +1299,16 @@ test.describe('Accented', () => {
         triggersRemoved: 0,
         attributeChanges: 1,
       });
+    });
+
+    test('trigger shadow roots are closed', async ({ page }) => {
+      // axe-core doesn't traverse closed shadow roots. With open ones, the content of every trigger
+      // gets traversed on every scan, which made scans on pages with many issues about twice as slow.
+      // That's well within the limits of the timing check below, so it needs its own check.
+      await page.goto('/');
+      const trigger = page.locator(accentedTriggerElementName).first();
+      await trigger.waitFor({ state: 'attached' });
+      expect(await trigger.evaluate((element) => element.shadowRoot)).toBeNull();
     });
 
     test('does not get catastrophically slower', async ({ page }) => {

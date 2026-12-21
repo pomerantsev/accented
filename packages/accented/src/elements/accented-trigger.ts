@@ -105,6 +105,14 @@ export const getAccentedTrigger = (name: string): CustomElementConstructor => {
 
     #elementMutationObserver: MutationObserver | undefined;
 
+    /**
+     * The shadow root is closed so that axe-core doesn't traverse it:
+     * axe-core only enters open shadow roots, and with many triggers on the page,
+     * traversing their contents made every scan noticeably slower.
+     * A closed shadow root isn't available as `this.shadowRoot`, so we keep our own reference.
+     */
+    #shadowRoot: ShadowRoot | undefined;
+
     element: Element | undefined;
 
     dialog: AccentedDialog | undefined;
@@ -116,11 +124,9 @@ export const getAccentedTrigger = (name: string): CustomElementConstructor => {
     constructor() {
       super();
       try {
-        this.attachShadow({ mode: 'open' });
+        this.#shadowRoot = this.attachShadow({ mode: 'closed' });
         const content = template.content.cloneNode(true);
-        if (this.shadowRoot) {
-          this.shadowRoot.append(content);
-        }
+        this.#shadowRoot.append(content);
       } catch (error) {
         logAndRethrow(error);
       }
@@ -128,9 +134,8 @@ export const getAccentedTrigger = (name: string): CustomElementConstructor => {
 
     connectedCallback() {
       try {
-        if (this.shadowRoot) {
-          const { shadowRoot } = this;
-          const trigger = shadowRoot.getElementById('trigger');
+        if (this.#shadowRoot) {
+          const trigger = this.#shadowRoot.getElementById('trigger');
           if (trigger && this.element) {
             trigger.ariaLabel = `Accessibility issues in ${this.element.nodeName.toLowerCase()}`;
           }
