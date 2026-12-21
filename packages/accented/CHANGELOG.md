@@ -1,5 +1,19 @@
 # accented
 
+## 1.6.1
+
+### Patch Changes
+
+- Bump axe-core to 4.14.1 ([#670](https://github.com/pomerantsev/accented/pull/670))
+
+- Bump @preact/signals-core to 1.15.0 ([#695](https://github.com/pomerantsev/accented/pull/695))
+
+- Bump TS target to ES 2025 ([#686](https://github.com/pomerantsev/accented/pull/686))
+
+- Bump TypeScript to 7.1.2 (no functional changes) ([#698](https://github.com/pomerantsev/accented/pull/698))
+
+- Bump @preact/signals-core to 1.14.5 ([#646](https://github.com/pomerantsev/accented/pull/646))
+
 ## 1.6.0
 
 ### Minor Changes
