@@ -41,7 +41,7 @@
     "@astrojs/ts-content-mapper": "0.2.1",
     "accented": "workspace:*",
     "drizzle-kit": "0.31.11",
-    "netlify-cli": "27.29.0",
+    "netlify-cli": "27.31.0",
     "typescript": "7.1.2"
   }
 }
