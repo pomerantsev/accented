@@ -35,8 +35,8 @@
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
     "husky": "9.1.7",
-    "lint-staged": "17.7.0",
-    "rimraf": "6.1.5",
+    "lint-staged": "17.7.1",
+    "rimraf": "6.1.6",
     "tsx": "4.23.16",
     "typescript": "7.1.2"
   }
