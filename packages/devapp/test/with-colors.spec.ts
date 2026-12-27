@@ -101,15 +101,15 @@ test.describe('Accented', () => {
         page,
       }) => {
         await page.goto('/');
-        (
-          await page.getByRole('button', {
+        await page
+          .getByRole('button', {
             name: 'Move button to a container within a shadow root',
           })
-        ).click();
-        await page.waitForTimeout(1200);
-        const elementWithIssue = await page.locator(`#button-in-shadow-dom${accentedSelector}`);
+          .click();
+        const destination = page.locator('#shadow-dom-container-2');
+        const elementWithIssue = destination.locator(`#button-in-shadow-dom${accentedSelector}`);
+        const triggerContainer = destination.locator('#button-in-shadow-dom + accented-trigger');
         await elementWithIssue.scrollIntoViewIfNeeded();
-        const triggerContainer = await getTriggerContainer(page, elementWithIssue);
         await expectElementAndTriggerToBeAligned(elementWithIssue, triggerContainer);
         await expectElementStyles(page, elementWithIssue);
       });
