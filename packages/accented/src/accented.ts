@@ -7,7 +7,7 @@ import { registerElements } from './register-elements.js';
 import { setupResizeListener } from './resize-listener.js';
 import { createScanner } from './scanner.js';
 import { setupScrollListeners } from './scroll-listeners.js';
-import { enabled, extendedElementsWithIssues } from './state.js';
+import { enabled, extendedElementsWithIssues, firstScanCompleted } from './state.js';
 import type { AccentedOptions, DisableAccented } from './types.js';
 import { initializeContainingBlockSupportSet } from './utils/containing-blocks.js';
 import { initializeCssTransformsCheck } from './utils/css-transforms.js';
@@ -111,6 +111,7 @@ export function accented(options: AccentedOptions = {}): DisableAccented {
       try {
         enabled.value = false;
         extendedElementsWithIssues.value = [];
+        firstScanCompleted.value = false;
         cleanupScanner();
         cleanupDomUpdater();
         cleanupLogger();
