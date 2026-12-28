@@ -480,22 +480,23 @@ test.describe('Accented', () => {
     test('logs the overall number of issues and elements with issues to the console', async ({
       page,
     }) => {
-      await page.goto('/');
+      const summaryPattern = /(\d+) accessibility issues? in (\d+) elements?/;
 
-      // Wait for the main Accented console group message
-      const consoleMessage = await page.waitForEvent('console', {
-        predicate: (msg) =>
-          msg.text().includes('accessibility issue') && msg.text().includes('Accented'),
+      // Start listening before navigating: the first scan can finish before `goto` resolves.
+      // Match only the summary with counts: Accented logs "No accessibility issues" on startup,
+      // before the first scan has finished.
+      const consoleMessagePromise = page.waitForEvent('console', {
+        predicate: (msg) => summaryPattern.test(msg.text()) && msg.text().includes('Accented'),
       });
+      await page.goto('/');
+      const consoleMessage = await consoleMessagePromise;
 
-      // Verify the message follows the exact format "X accessibility issue(s) found in Y element(s)"
-      const messageText = consoleMessage.text();
-      const match = messageText.match(/(\d+) accessibility issue(s?) in (\d+) element(s?)/);
+      const match = consoleMessage.text().match(summaryPattern);
       expect(match).toBeTruthy();
 
-      if (match?.[1] && match[3]) {
+      if (match?.[1] && match[2]) {
         const issueCount = parseInt(match[1], 10);
-        const elementCount = parseInt(match[3], 10);
+        const elementCount = parseInt(match[2], 10);
         expect(issueCount).toBeGreaterThan(0);
         expect(elementCount).toBeGreaterThan(0);
       }
