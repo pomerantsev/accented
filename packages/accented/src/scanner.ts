@@ -1,7 +1,13 @@
+import { batch } from '@preact/signals-core';
 import axe from 'axe-core';
 import { descendantDependentRules, getAccentedElementNames, issuesUrl } from './constants.js';
 import { logAndRethrow } from './log-and-rethrow.js';
-import { elementsWithIssues, enabled, extendedElementsWithIssues } from './state.js';
+import {
+  elementsWithIssues,
+  enabled,
+  extendedElementsWithIssues,
+  firstScanCompleted,
+} from './state.js';
 import { TaskQueue } from './task-queue.js';
 import type { AxeOptions, Callback, Context, Throttle } from './types.js';
 import { getAllRulesFromAxeOptions } from './utils/get-all-rules-from-axe-options.js';
@@ -137,12 +143,17 @@ export function createScanner(
 
       performance.mark('dom-update-start');
 
-      updateElementsWithIssues({
-        extendedElementsWithIssues,
-        limitedContext,
-        limitedContextViolations: limitedContextResult?.violations ?? [],
-        fullContextViolations: fullContextResult?.violations ?? [],
-        name,
+      // Batched so that effects (such as the logger) run once, seeing both the updated issues
+      // and the fact that a scan has completed.
+      batch(() => {
+        updateElementsWithIssues({
+          extendedElementsWithIssues,
+          limitedContext,
+          limitedContextViolations: limitedContextResult?.violations ?? [],
+          fullContextViolations: fullContextResult?.violations ?? [],
+          name,
+        });
+        firstScanCompleted.value = true;
       });
 
       const domUpdateMeasure = performance.measure('dom-update', 'dom-update-start');

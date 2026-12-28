@@ -4,6 +4,12 @@ import type { ElementWithIssues, ExtendedElementWithIssues } from './types.js';
 
 export const enabled = signal(false);
 
+/**
+ * Whether at least one scan has completed (and its results have been applied to the state)
+ * since Accented was last enabled.
+ */
+export const firstScanCompleted = signal(false);
+
 export const extendedElementsWithIssues = signal<Array<ExtendedElementWithIssues>>([]);
 
 export const elementsWithIssues = computed<Array<ElementWithIssues>>(() =>

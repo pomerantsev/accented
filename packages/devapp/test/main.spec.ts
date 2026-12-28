@@ -457,6 +457,26 @@ test.describe('Accented', () => {
   });
 
   test.describe('console output', () => {
+    /**
+     * Collects the top-level messages that Accented logs (all of them mention "(Accented, …)").
+     */
+    function collectAccentedMessages(page: Page) {
+      const messages: Array<string> = [];
+      page.on('console', (msg) => {
+        if (msg.text().includes('(Accented, ')) {
+          messages.push(msg.text());
+        }
+      });
+      return messages;
+    }
+
+    function waitForSummary(page: Page) {
+      return page.waitForEvent('console', {
+        predicate: (msg) =>
+          /\d+ accessibility issues? in \d+ elements? \(Accented, /.test(msg.text()),
+      });
+    }
+
     test('logs the overall number of issues and elements with issues to the console', async ({
       page,
     }) => {
@@ -556,6 +576,63 @@ test.describe('Accented', () => {
 
       // Should have more than 5 collapsed element groups
       expect(elementGroupMessages.length).toBeGreaterThan(5);
+    });
+
+    test('logs nothing before the first scan completes', async ({ page }) => {
+      // Start listening before navigating, so that a scan that finishes before `load` isn’t missed.
+      const accentedMessages = collectAccentedMessages(page);
+      // The summary with counts is only logged once the first scan’s results are in.
+      const summary = waitForSummary(page);
+      await page.goto('/');
+      await summary;
+      // Nothing from Accented came before it.
+      expect(accentedMessages).toHaveLength(1);
+    });
+
+    test('logs the absence of issues if the first scan finds none', async ({ page }) => {
+      // Start listening before navigating, so that a scan that finishes before `load` isn’t missed.
+      const firstAccentedMessage = page.waitForEvent('console', {
+        predicate: (msg) => msg.text().includes('(Accented, '),
+      });
+      await page.goto('?axe-context-selector=%23toggleAccented');
+      expect((await firstAccentedMessage).text()).toMatch(/^No accessibility issues/);
+    });
+
+    test('logs nothing after a scan that doesn’t change the issues', async ({ page }) => {
+      const accentedMessages = collectAccentedMessages(page);
+      // The devapp logs this from Accented's callback, which runs after the logger for each scan.
+      let scanCount = 0;
+      page.on('console', (msg) => {
+        if (msg.text().startsWith('Scan context:')) {
+          scanCount++;
+        }
+      });
+      await page.goto('?scan-context&throttle-wait=100');
+      await expect.poll(() => scanCount).toBe(1);
+      expect(accentedMessages).toHaveLength(1);
+
+      // Causes a scan that finds no new issues.
+      await page.getByRole('button', { name: 'Add many elements with no issues' }).click();
+      await expect.poll(() => scanCount).toBe(2);
+      expect(accentedMessages).toHaveLength(1);
+    });
+
+    test('when Accented is toggled off and on, logs nothing before the first scan completes', async ({
+      page,
+    }) => {
+      const toggleButton = page.getByRole('button', { name: 'Toggle Accented' });
+      const initialSummary = waitForSummary(page);
+      await page.goto('/');
+      await initialSummary;
+      await toggleButton.click();
+
+      const accentedMessages = collectAccentedMessages(page);
+      // The summary with counts is only logged once the first scan’s results are in.
+      const summaryAfterReEnabling = waitForSummary(page);
+      await toggleButton.click();
+      await summaryAfterReEnabling;
+      // Nothing from Accented came before it.
+      expect(accentedMessages).toHaveLength(1);
     });
 
     test('when Accented is toggled off, it does not log an extra message', async ({ page }) => {
@@ -783,7 +860,7 @@ test.describe('Accented', () => {
       page,
     }) => {
       // Start listening before navigating, so that a scan that finishes before `load` isn’t missed.
-      // Match only the summary with counts: Accented logs “No accessibility issues” at startup.
+      // Match only the summary with counts, to make sure that the issue is actually found.
       const consoleMessage = page.waitForEvent('console', {
         predicate: (msg) => /\d+ accessibility issues? in \d+ elements?/.test(msg.text()),
       });
@@ -801,7 +878,7 @@ test.describe('Accented', () => {
       page,
     }) => {
       // Start listening before navigating, so that a scan that finishes before `load` isn’t missed.
-      // Match only the summary with counts: Accented logs “No accessibility issues” at startup.
+      // Match only the summary with counts, to make sure that the issue is actually found.
       const consoleMessage = page.waitForEvent('console', {
         predicate: (msg) => /\d+ accessibility issues? in \d+ elements?/.test(msg.text()),
       });

@@ -6,7 +6,7 @@ import {
   consoleColorImpactSerious,
 } from './common/tokens.js';
 import { accentedUrl, orderedImpacts } from './constants.js';
-import { elementsWithIssues, enabled } from './state.js';
+import { elementsWithIssues, enabled, firstScanCompleted } from './state.js';
 import type { ElementWithIssues, Issue } from './types.js';
 import { areElementsWithIssuesEqual } from './utils/are-elements-with-issues-equal.js';
 import { areIssueSetsEqual } from './utils/are-issue-sets-equal.js';
@@ -279,7 +279,10 @@ export function createLogger(): () => void {
   let previousElementsWithIssues: Array<ElementWithIssues> = [];
 
   return effect(() => {
-    if (!enabled.value) {
+    // Only log the results of a scan: before the first scan completes, the list of issues
+    // is empty simply because nothing has been scanned yet.
+    // After that, this effect re-runs (and logs) only when the issues change.
+    if (!enabled.value || !firstScanCompleted.value) {
       return;
     }
 
