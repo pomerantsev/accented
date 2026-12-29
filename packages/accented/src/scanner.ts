@@ -159,6 +159,7 @@ export function createScanner(
       const domUpdateMeasure = performance.measure('dom-update', 'dom-update-start');
       const domUpdateDuration = Math.round(domUpdateMeasure.duration);
 
+      // By now, the logger (an effect) has logged this scan's results, which some e2e tests rely on.
       callback({
         // Assuming that the {include, exclude} shape of the context object will be used less often
         // than other variants, we'll output just the `include` array in case nothing is excluded

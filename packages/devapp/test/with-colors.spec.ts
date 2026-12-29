@@ -108,7 +108,10 @@ test.describe('Accented', () => {
           .click();
         const destination = page.locator('#shadow-dom-container-2');
         const elementWithIssue = destination.locator(`#button-in-shadow-dom${accentedSelector}`);
+        // The button's old trigger stays in the old shadow root until the next scan removes it,
+        // and in firefox-dark, a paragraph in the destination has a trigger of its own (color-contrast).
         const triggerContainer = destination.locator('#button-in-shadow-dom + accented-trigger');
+        await expect(triggerContainer).toBeAttached();
         await elementWithIssue.scrollIntoViewIfNeeded();
         await expectElementAndTriggerToBeAligned(elementWithIssue, triggerContainer);
         await expectElementStyles(page, elementWithIssue);
