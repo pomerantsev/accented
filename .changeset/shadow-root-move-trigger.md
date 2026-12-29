@@ -2,4 +2,4 @@
 "accented": patch
 ---
 
-Show the trigger for an element moved from one shadow root to another right away, instead of after a delay of about one throttle period
+Scan changes that span multiple shadow roots (or the document and a shadow root) in a single axe-core run, instead of delaying part of them by at least one throttle period
