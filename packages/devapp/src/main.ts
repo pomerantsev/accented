@@ -124,6 +124,7 @@ document.getElementById('enter-fullscreen')?.addEventListener('click', () => {
 });
 
 document.getElementById('issue-in-a-link-link')?.addEventListener('click', () => {
+  // Keep this synchronous: tests check that it wasn't logged right after a click.
   console.log('Link clicked');
 });
 
@@ -207,6 +208,7 @@ document.getElementById('remove-nested-link')?.addEventListener('click', () => {
 // This is needed to test that the Escape press doesn't propagate to the document from the dialog
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    // Keep this synchronous: tests check that it wasn't logged right after a key press.
     console.log('Escape pressed');
   }
 });

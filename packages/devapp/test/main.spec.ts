@@ -1,7 +1,15 @@
-import type { ConsoleMessage, Locator, Page } from '@playwright/test';
+import type { ConsoleMessage, Locator } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { test } from './fixtures/test';
-
+import {
+  accentedSummaryPattern,
+  getScanContextIds,
+  isAccentedMessage,
+  isAccentedSummary,
+  isElementsFromCallback,
+  isPerformanceFromCallback,
+  isScanContextFromCallback,
+} from './helpers/console';
 import { openAccentedDialog } from './helpers/dialog';
 import {
   expectElementAndTriggerToBeAligned,
@@ -47,15 +55,14 @@ test.describe('Accented', () => {
         await expect(buttonTriggerCount).toBeGreaterThan(1);
       });
 
-      test('an element with issues can still be interacted with', async ({ page }) => {
+      test('an element with issues can still be interacted with', async ({
+        page,
+        consoleMessages,
+      }) => {
         await page.goto('?no-console');
         const buttonWithIssue = await page.locator(`#button-with-single-issue${accentedSelector}`);
-        let messageText: string | undefined;
-        page.on('console', (message) => {
-          messageText = message.text();
-        });
         await buttonWithIssue.click();
-        expect(messageText).toBe('Button clicked');
+        await consoleMessages.waitFor((message) => message.text() === 'Button clicked');
       });
 
       test('doesn’t report issues that may be caused by another Accented trigger', async ({
@@ -215,17 +222,20 @@ test.describe('Accented', () => {
       });
     });
 
-    test('causing a mutation in a ShadowRoot doesn’t cause an axe.run error', async ({ page }) => {
+    test('causing a mutation in a ShadowRoot doesn’t cause an axe.run error', async ({
+      page,
+      consoleMessages,
+    }) => {
       // See https://github.com/dequelabs/axe-core/issues/4941
-      const consoleErrors: string[] = [];
-      page.on('console', (message) => {
-        if (message.type() === 'error') {
-          consoleErrors.push(message.text());
-        }
-      });
-      (await page.getByRole('button', { name: 'Move button directly to shadow root' })).click();
-      await page.waitForTimeout(1200);
-      expect(consoleErrors).toHaveLength(0);
+      const isError = (message: ConsoleMessage) => message.type() === 'error';
+      await page.getByRole('button', { name: 'Move button directly to shadow root' }).click();
+      // The moved button gets a trigger once its new shadow root has been scanned.
+      // Soft, so that if it doesn't (e.g. because of an error), the error below is reported too.
+      const trigger = page.locator(
+        '#shadow-dom-container-2 #button-in-shadow-dom + accented-trigger',
+      );
+      await expect.soft(trigger).toBeAttached();
+      expect(consoleMessages.filter(isError).map((message) => message.text())).toEqual([]);
     });
   });
 
@@ -457,72 +467,27 @@ test.describe('Accented', () => {
   });
 
   test.describe('console output', () => {
-    /**
-     * Collects the top-level messages that Accented logs (all of them mention "(Accented, …)").
-     */
-    function collectAccentedMessages(page: Page) {
-      const messages: Array<string> = [];
-      page.on('console', (msg) => {
-        if (msg.text().includes('(Accented, ')) {
-          messages.push(msg.text());
-        }
-      });
-      return messages;
-    }
-
-    function waitForSummary(page: Page) {
-      return page.waitForEvent('console', {
-        predicate: (msg) =>
-          /\d+ accessibility issues? in \d+ elements? \(Accented, /.test(msg.text()),
-      });
-    }
-
     test('logs the overall number of issues and elements with issues to the console', async ({
       page,
+      consoleMessages,
     }) => {
       await page.goto('/');
-
-      // Wait for the main Accented console group message
-      const consoleMessage = await page.waitForEvent('console', {
-        predicate: (msg) =>
-          msg.text().includes('accessibility issue') && msg.text().includes('Accented'),
-      });
-
-      // Verify the message follows the exact format "X accessibility issue(s) found in Y element(s)"
-      const messageText = consoleMessage.text();
-      const match = messageText.match(/(\d+) accessibility issue(s?) in (\d+) element(s?)/);
-      expect(match).toBeTruthy();
-
-      if (match?.[1] && match[3]) {
-        const issueCount = parseInt(match[1], 10);
-        const elementCount = parseInt(match[3], 10);
-        expect(issueCount).toBeGreaterThan(0);
-        expect(elementCount).toBeGreaterThan(0);
-      }
+      const summary = await consoleMessages.waitFor(isAccentedSummary);
+      const [, issueCount, elementCount] = summary.text().match(accentedSummaryPattern) ?? [];
+      expect(Number(issueCount)).toBeGreaterThan(0);
+      expect(Number(elementCount)).toBeGreaterThan(0);
     });
 
     test('logs element groups with impact levels when there are 5 or fewer total issues, and doesn’t log top-level groups', async ({
       page,
+      consoleMessages,
     }) => {
       await page.goto(
-        '?axe-context-selector=body&disable-rules=button-name,aria-allowed-attr,aria-valid-attr-value,svg-img-alt,valid-lang,autocomplete-valid,color-contrast,nested-interactive',
+        '?scan-context&axe-context-selector=body&disable-rules=button-name,aria-allowed-attr,aria-valid-attr-value,svg-img-alt,valid-lang,autocomplete-valid,color-contrast,nested-interactive',
       );
+      // Everything that Accented logged for the first scan has been recorded by now.
+      await consoleMessages.waitFor(isScanContextFromCallback);
 
-      const consoleMessages: any[] = [];
-      page.on('console', (msg) => {
-        consoleMessages.push(msg);
-      });
-
-      // Wait for the main Accented console message
-      await page.waitForEvent('console', {
-        predicate: (msg) =>
-          msg.text().includes('accessibility issue') && msg.text().includes('Accented'),
-      });
-
-      // Wait a bit more for all element groups to be logged
-      await page.waitForTimeout(500);
-
-      // Find collapsed group messages for elements (those containing impact levels)
       const groupCollapsedMessages = consoleMessages.filter(
         (msg) => msg.type() === 'startGroupCollapsed',
       );
@@ -542,24 +507,14 @@ test.describe('Accented', () => {
       expect(elementGroupMessages.length).toBeLessThanOrEqual(5);
     });
 
-    test('logs top-level groups when there are over 5 total issues', async ({ page }) => {
-      await page.goto('/');
+    test('logs top-level groups when there are over 5 total issues', async ({
+      page,
+      consoleMessages,
+    }) => {
+      await page.goto('?scan-context');
+      // Everything that Accented logged for the first scan has been recorded by now.
+      await consoleMessages.waitFor(isScanContextFromCallback);
 
-      const consoleMessages: any[] = [];
-      page.on('console', (msg) => {
-        consoleMessages.push(msg);
-      });
-
-      // Wait for the main Accented console message
-      await page.waitForEvent('console', {
-        predicate: (msg) =>
-          msg.text().includes('accessibility issue') && msg.text().includes('Accented'),
-      });
-
-      // Wait a bit more for all element groups to be logged
-      await page.waitForTimeout(500);
-
-      // Find collapsed group messages for elements (those containing impact levels)
       const groupCollapsedMessages = consoleMessages.filter(
         (msg) => msg.type() === 'startGroupCollapsed',
       );
@@ -578,88 +533,87 @@ test.describe('Accented', () => {
       expect(elementGroupMessages.length).toBeGreaterThan(5);
     });
 
-    test('logs nothing before the first scan completes', async ({ page }) => {
-      // Start listening before navigating, so that a scan that finishes before `load` isn’t missed.
-      const accentedMessages = collectAccentedMessages(page);
-      // The summary with counts is only logged once the first scan’s results are in.
-      const summary = waitForSummary(page);
+    test('logs nothing before the first scan completes', async ({ page, consoleMessages }) => {
       await page.goto('/');
-      await summary;
+      // The summary is only logged once the first scan's results are in.
+      await consoleMessages.waitFor(isAccentedSummary);
       // Nothing from Accented came before it.
-      expect(accentedMessages).toHaveLength(1);
+      expect(consoleMessages.filter(isAccentedMessage)).toHaveLength(1);
     });
 
-    test('logs the absence of issues if the first scan finds none', async ({ page }) => {
-      // Start listening before navigating, so that a scan that finishes before `load` isn’t missed.
-      const firstAccentedMessage = page.waitForEvent('console', {
-        predicate: (msg) => msg.text().includes('(Accented, '),
-      });
+    // Not a promise to users, but other tests rely on it: they wait for the callback's message
+    // to know that everything Accented logged for that scan has been recorded.
+    test('logs the results of a scan before calling the callback', async ({
+      page,
+      consoleMessages,
+    }) => {
+      await page.goto('?scan-context');
+      await consoleMessages.waitFor(isScanContextFromCallback);
+      const order = consoleMessages
+        .filter((message) => isAccentedSummary(message) || isScanContextFromCallback(message))
+        .map((message) => (isAccentedSummary(message) ? 'summary' : 'callback'));
+      expect(order).toEqual(['summary', 'callback']);
+    });
+
+    test('logs the absence of issues if the first scan finds none', async ({
+      page,
+      consoleMessages,
+    }) => {
       await page.goto('?axe-context-selector=%23toggleAccented');
-      expect((await firstAccentedMessage).text()).toMatch(/^No accessibility issues/);
+      const firstAccentedMessage = await consoleMessages.waitFor(isAccentedMessage);
+      expect(firstAccentedMessage.text()).toMatch(/^No accessibility issues/);
     });
 
-    test('logs nothing after a scan that doesn’t change the issues', async ({ page }) => {
-      const accentedMessages = collectAccentedMessages(page);
-      // The devapp logs this from Accented's callback, which runs after the logger for each scan.
-      let scanCount = 0;
-      page.on('console', (msg) => {
-        if (msg.text().startsWith('Scan context:')) {
-          scanCount++;
-        }
-      });
+    test('logs nothing after a scan that doesn’t change the issues', async ({
+      page,
+      consoleMessages,
+    }) => {
       await page.goto('?scan-context&throttle-wait=100');
-      await expect.poll(() => scanCount).toBe(1);
-      expect(accentedMessages).toHaveLength(1);
+      await consoleMessages.waitFor(isScanContextFromCallback);
+      expect(consoleMessages.filter(isAccentedMessage)).toHaveLength(1);
 
       // Causes a scan that finds no new issues.
       await page.getByRole('button', { name: 'Add many elements with no issues' }).click();
-      await expect.poll(() => scanCount).toBe(2);
-      expect(accentedMessages).toHaveLength(1);
+      await consoleMessages.waitFor(isScanContextFromCallback, 2);
+      expect(consoleMessages.filter(isAccentedMessage)).toHaveLength(1);
     });
 
     test('when Accented is toggled off and on, logs nothing before the first scan completes', async ({
       page,
+      consoleMessages,
     }) => {
       const toggleButton = page.getByRole('button', { name: 'Toggle Accented' });
-      const initialSummary = waitForSummary(page);
       await page.goto('/');
-      await initialSummary;
-      await toggleButton.click();
+      await consoleMessages.waitFor(isAccentedSummary);
+      const countBeforeToggling = consoleMessages.filter(isAccentedMessage).length;
 
-      const accentedMessages = collectAccentedMessages(page);
-      // The summary with counts is only logged once the first scan’s results are in.
-      const summaryAfterReEnabling = waitForSummary(page);
       await toggleButton.click();
-      await summaryAfterReEnabling;
+      await toggleButton.click();
+      // The summary is only logged once the first scan's results are in.
+      await consoleMessages.waitFor(isAccentedSummary, 2);
       // Nothing from Accented came before it.
-      expect(accentedMessages).toHaveLength(1);
+      const messagesAfterToggling = consoleMessages
+        .filter(isAccentedMessage)
+        .slice(countBeforeToggling)
+        .map((message) => message.text());
+      expect(messagesAfterToggling).toHaveLength(1);
     });
 
-    test('when Accented is toggled off, it does not log an extra message', async ({ page }) => {
+    test('when Accented is toggled off, it does not log an extra message', async ({
+      page,
+      consoleMessages,
+    }) => {
       await page.goto('/');
-      let accentedMessageCount = 0;
-      page.on('console', (msg) => {
-        if (msg.text().includes('accessibility issue') && msg.text().includes('Accented')) {
-          accentedMessageCount++;
-        }
-      });
-      await page.locator(accentedSelector).first().waitFor();
+      await consoleMessages.waitFor(isAccentedSummary);
       await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      const count = await page.locator(accentedSelector).count();
-      await expect(count).toBe(0);
-      await expect(accentedMessageCount).toBe(1);
+      await expect(page.locator(accentedSelector)).toHaveCount(0);
+      expect(consoleMessages.filter(isAccentedMessage)).toHaveLength(1);
     });
 
-    test('console output can be disabled', async ({ page }) => {
-      await page.goto('?no-console');
-      let accentedMessageCount = 0;
-      page.on('console', (msg) => {
-        if (msg.text().includes('accessibility issue') && msg.text().includes('Accented')) {
-          accentedMessageCount++;
-        }
-      });
-      await page.locator(accentedSelector).first().waitFor();
-      await expect(accentedMessageCount).toBe(0);
+    test('console output can be disabled', async ({ page, consoleMessages }) => {
+      await page.goto('?no-console&scan-context');
+      await consoleMessages.waitFor(isScanContextFromCallback);
+      expect(consoleMessages.filter(isAccentedMessage)).toHaveLength(0);
     });
   });
 
@@ -681,29 +635,20 @@ test.describe('Accented', () => {
       await expect(accentedElementsCount).toBe(0);
     });
 
-    test('when page output is disabled, console output still works', async ({ page }) => {
+    test('when page output is disabled, console output still works', async ({
+      page,
+      consoleMessages,
+    }) => {
       await page.goto('?no-page');
-
-      // Wait for the main Accented console message
-      await page.waitForEvent('console', {
-        predicate: (msg) =>
-          msg.text().includes('accessibility issue') && msg.text().includes('Accented'),
-      });
+      await consoleMessages.waitFor(isAccentedSummary);
     });
 
     test('when both page and console output are disabled, scanning still occurs', async ({
       page,
+      consoleMessages,
     }) => {
       await page.goto('?no-page&no-console&callback');
-
-      // Wait for callback to be called and log elements
-      const consoleMessage = await page.waitForEvent('console', {
-        predicate: (msg) => msg.text().includes('Elements from callback:'),
-      });
-
-      // Verify the callback received elements
-      const callbackOutput = consoleMessage.text();
-      await expect(callbackOutput).toContain('Elements from callback:');
+      await consoleMessages.waitFor(isElementsFromCallback);
     });
 
     test('when page output is disabled, no stylesheets are added to the document', async ({
@@ -733,18 +678,15 @@ test.describe('Accented', () => {
 
     test('when trigger is clicked, a click handler on an ancestor isn’t invoked', async ({
       page,
+      consoleMessages,
     }) => {
       await page.goto('?throttle-wait=500&no-leading&no-console');
-
-      let messageCount = 0;
-      page.on('console', () => {
-        messageCount++;
-      });
+      const isLinkClicked = (message: ConsoleMessage) => message.text() === 'Link clicked';
 
       const link = await page.locator('#issue-in-a-link-link');
       await link.scrollIntoViewIfNeeded();
       await link.click();
-      await expect(messageCount).toBe(1);
+      await consoleMessages.waitFor(isLinkClicked);
 
       const elementWithIssue = await page.locator(`#issue-in-a-link-issue${accentedSelector}`);
       const triggerContainer = await getTriggerContainer(page, elementWithIssue);
@@ -754,7 +696,8 @@ test.describe('Accented', () => {
       const closeButton = await page.getByRole('button', { name: 'Close' });
       await closeButton.click();
 
-      await expect(messageCount).toBe(1);
+      // The click resolves after the handlers have run, so a message would have been logged by now.
+      expect(consoleMessages.filter(isLinkClicked)).toHaveLength(1);
     });
 
     test('issues in modal dialogs get reported correctly', async ({ page }) => {
@@ -858,14 +801,11 @@ test.describe('Accented', () => {
 
     test('an issue in a nested SVG is reported in the console, but an outline and trigger are not rendered for it', async ({
       page,
+      consoleMessages,
     }) => {
-      // Start listening before navigating, so that a scan that finishes before `load` isn’t missed.
-      // Match only the summary with counts, to make sure that the issue is actually found.
-      const consoleMessage = page.waitForEvent('console', {
-        predicate: (msg) => /\d+ accessibility issues? in \d+ elements?/.test(msg.text()),
-      });
       await page.goto('?axe-context-selector=%23nested-svg');
-      await consoleMessage;
+      // The summary (rather than "No accessibility issues") means that the issue was found.
+      await consoleMessages.waitFor(isAccentedSummary);
 
       const count = await page.locator(accentedSelector).count();
       await expect(count).toBe(0);
@@ -876,14 +816,11 @@ test.describe('Accented', () => {
 
     test('an issue inside <head> is reported in the console, but a trigger is not rendered for it', async ({
       page,
+      consoleMessages,
     }) => {
-      // Start listening before navigating, so that a scan that finishes before `load` isn’t missed.
-      // Match only the summary with counts, to make sure that the issue is actually found.
-      const consoleMessage = page.waitForEvent('console', {
-        predicate: (msg) => /\d+ accessibility issues? in \d+ elements?/.test(msg.text()),
-      });
       await page.goto('?axe-context-selector=head');
-      await consoleMessage;
+      // The summary (rather than "No accessibility issues") means that the issue was found.
+      await consoleMessages.waitFor(isAccentedSummary);
 
       const count = await page.locator(accentedSelector).count();
       await expect(count).toBe(0);
@@ -953,36 +890,34 @@ test.describe('Accented', () => {
 
     test('dialog can be dismissed by pressing Escape, and the keydown event doesn’t propagate', async ({
       page,
+      consoleMessages,
     }) => {
       await page.goto('?no-console');
-      let messageCount = 0;
-      page.on('console', (event) => {
-        messageCount++;
-        console.log(event);
-      });
       const dialog = await openAccentedDialog(page, '#various-impacts');
       await expect(dialog).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(dialog).not.toBeVisible();
-      expect(messageCount).toBe(0);
+      // The devapp logs this from a keydown handler on the document.
+      expect(consoleMessages.filter((message) => message.text() === 'Escape pressed')).toEqual([]);
     });
   });
 
   test.describe('mutation observer', () => {
     test('causes a single scan when the mutation list consists of more than one event', async ({
       page,
+      consoleMessages,
     }) => {
-      await page.goto('?no-console&callback&throttle-wait=0');
-      // Wait for the first console message
-      await page.waitForEvent('console');
+      await page.goto('?no-console&scan-context&throttle-wait=0');
+      await consoleMessages.waitFor(isScanContextFromCallback);
 
-      let messageCount = 0;
-      page.on('console', () => {
-        messageCount++;
-      });
       await page.getByRole('button', { name: 'Add two elements with issues' }).click();
-      await page.waitForTimeout(200);
-      await expect(messageCount).toBe(1);
+      await consoleMessages.waitFor(isScanContextFromCallback, 2);
+
+      // An unrelated mutation elsewhere. If the previous mutation list had caused more than one scan,
+      // the extra scan would come before the scan for this mutation.
+      await page.getByRole('button', { name: 'Add text to button' }).click();
+      const thirdScan = await consoleMessages.waitFor(isScanContextFromCallback, 3);
+      expect(await getScanContextIds(thirdScan)).toEqual(['button-with-single-issue']);
     });
   });
 
@@ -1047,45 +982,25 @@ test.describe('Accented', () => {
     });
 
     test.describe('callback', () => {
-      test('elements with issues', async ({ page }) => {
+      test('elements with issues', async ({ page, consoleMessages }) => {
         await page.goto('?callback&no-console');
-        const consoleMessage = await page.waitForEvent('console');
-        const arg1 = await consoleMessage.args()[0]?.jsonValue();
-        await expect(arg1).toEqual('Elements from callback:');
+        const message = await consoleMessages.waitFor(isElementsFromCallback);
+        const elementCount = await message
+          .args()[1]!
+          .evaluate((elementsWithIssues: Array<unknown>) => elementsWithIssues.length);
+        expect(elementCount).toBeGreaterThan(0);
       });
 
       // Besides being a functional test, this one guards performance:
       // a scan after a mutation should only cover what changed, not the whole document.
-      test('uses expected scan context', async ({ page }) => {
+      test('uses expected scan context', async ({ page, consoleMessages }) => {
         await page.goto('?disable&no-console&scan-context&throttle-wait=100&no-leading');
         await page.getByRole('button', { name: 'Toggle Accented' }).click();
-        await page.waitForEvent('console');
-
-        let contextLength: number | undefined;
-        let contextElementId: string | undefined;
-
-        page.on('console', async (message) => {
-          const args = message.args();
-          expect(args[1]).toBeTruthy();
-          if (!args[1]) {
-            return;
-          }
-          const { length, id } = await args[1].evaluate((scanContext) => {
-            return {
-              length: scanContext.length,
-              id: scanContext[0].id,
-            };
-          })!;
-          contextLength = length;
-          contextElementId = id;
-        });
+        await consoleMessages.waitFor(isScanContextFromCallback);
 
         await page.getByRole('button', { name: 'Add one element with an issue' }).click();
-
-        await page.waitForTimeout(500);
-
-        expect(contextLength).toBe(1);
-        expect(contextElementId).toBe('few-elements');
+        const secondScan = await consoleMessages.waitFor(isScanContextFromCallback, 2);
+        expect(await getScanContextIds(secondScan)).toEqual(['few-elements']);
       });
     });
 
@@ -1277,61 +1192,39 @@ test.describe('Accented', () => {
    * since that's where doing too much work becomes expensive.
    */
   test.describe('performance', () => {
-    const scanContextPrefix = 'Scan context:';
-    const performancePrefix = 'Performance:';
-
-    /**
-     * Collects the console messages that the devapp logs from Accented's callback,
-     * one per scan.
-     */
-    function collectCallbackMessages(page: Page, prefix: string) {
-      const messages: Array<ConsoleMessage> = [];
-      page.on('console', (message) => {
-        if (message.text().startsWith(prefix)) {
-          messages.push(message);
-        }
-      });
-      return messages;
-    }
-
-    async function waitForScanCount(messages: Array<ConsoleMessage>, count: number) {
-      await expect.poll(() => messages.length).toBe(count);
-    }
-
-    test('does not scan again because of its own DOM changes', async ({ page }) => {
+    test('does not scan again because of its own DOM changes', async ({
+      page,
+      consoleMessages,
+    }) => {
       // Guards against Accented's own DOM changes (1000 triggers and highlight attributes here)
       // getting picked up by the mutation observer and causing more scans, possibly endlessly.
-      const messages = collectCallbackMessages(page, scanContextPrefix);
       await page.goto('?disable&no-console&scan-context&throttle-wait=100&no-leading');
       await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await waitForScanCount(messages, 1);
+      await consoleMessages.waitFor(isScanContextFromCallback);
 
       await page.getByRole('button', { name: 'Add many elements with issues' }).click();
-      await waitForScanCount(messages, 2);
+      await consoleMessages.waitFor(isScanContextFromCallback, 2);
 
       // Accented updates the DOM synchronously before the callback runs, and the mutation observer
       // queues any changes it doesn't filter out right after that, before this click happens.
       // So if any of Accented's own changes leaked through, the next scan would either run
       // before the one for this mutation, or include the leaked nodes in its scan context.
       await page.getByRole('button', { name: 'Add one element with an issue' }).click();
-      await waitForScanCount(messages, 3);
-      const scanContextIds = await messages[2]!
-        .args()[1]!
-        .evaluate((scanContext: Array<Element>) => scanContext.map((node) => node.id));
-      expect(scanContextIds).toEqual(['few-elements']);
+      const thirdScan = await consoleMessages.waitFor(isScanContextFromCallback, 3);
+      expect(await getScanContextIds(thirdScan)).toEqual(['few-elements']);
     });
 
     test('only adds one highlight when one element with an issue is added to many', async ({
       page,
+      consoleMessages,
     }) => {
       // Guards against the DOM updater redrawing existing highlights
       // instead of only adding the new one.
-      const messages = collectCallbackMessages(page, performancePrefix);
       await page.goto('?disable&no-console&performance&throttle-wait=100&no-leading');
       await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await waitForScanCount(messages, 1);
+      await consoleMessages.waitFor(isPerformanceFromCallback);
       await page.getByRole('button', { name: 'Add many elements with issues' }).click();
-      await waitForScanCount(messages, 2);
+      await consoleMessages.waitFor(isPerformanceFromCallback, 2);
 
       // The handle points to the live counts object in the page,
       // kept alive by the observer's callback.
@@ -1359,7 +1252,7 @@ test.describe('Accented', () => {
       );
 
       await page.getByRole('button', { name: 'Add one element with an issue' }).click();
-      await waitForScanCount(messages, 3);
+      await consoleMessages.waitFor(isPerformanceFromCallback, 3);
 
       expect(await domWriteCounts.jsonValue()).toEqual({
         triggersAdded: 1,
@@ -1368,7 +1261,7 @@ test.describe('Accented', () => {
       });
     });
 
-    test('does not get catastrophically slower', async ({ page }) => {
+    test('does not get catastrophically slower', async ({ page, consoleMessages }) => {
       /**
        * This only catches order-of-magnitude regressions, such as accidentally quadratic code.
        * Smaller slowdowns can't be reliably caught on CI, where durations
@@ -1385,21 +1278,20 @@ test.describe('Accented', () => {
       const scanLimit = 4000;
       const domUpdateLimit = 1000;
 
-      const messages = collectCallbackMessages(page, performancePrefix);
       await page.goto('?disable&no-console&performance&throttle-wait=100&no-leading');
       // The first scan of the page.
       await page.getByRole('button', { name: 'Toggle Accented' }).click();
-      await waitForScanCount(messages, 1);
+      await consoleMessages.waitFor(isPerformanceFromCallback);
 
       // A scan of 1000 new elements with issues, and 1000 highlights added.
       await page.getByRole('button', { name: 'Add many elements with issues' }).click();
-      await waitForScanCount(messages, 2);
+      await consoleMessages.waitFor(isPerformanceFromCallback, 2);
 
       // A scan after one more element is added to those 1000.
       await page.getByRole('button', { name: 'Add one element with an issue' }).click();
-      await waitForScanCount(messages, 3);
+      await consoleMessages.waitFor(isPerformanceFromCallback, 3);
 
-      for (const message of messages) {
+      for (const message of consoleMessages.filter(isPerformanceFromCallback)) {
         const { scan, domUpdate } = await message.args()[1]!.jsonValue();
         expect(scan).toBeLessThan(scanLimit);
         expect(domUpdate).toBeLessThan(domUpdateLimit);
