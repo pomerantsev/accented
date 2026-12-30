@@ -13,19 +13,13 @@ test.describe('Accented', () => {
   test.describe('rendering', () => {
     test('outline and trigger with certain styles are added to element', async ({ page }) => {
       await page.goto('/');
-      const buttonWithIssue = await page
-        .getByRole('button')
-        .and(page.locator(accentedSelector))
-        .first();
+      const buttonWithIssue = page.getByRole('button').and(page.locator(accentedSelector)).first();
       await expectElementStyles(page, buttonWithIssue);
     });
 
     test('outline and trigger styles can be changed with custom props', async ({ page }) => {
       await page.goto('?custom-props');
-      const buttonWithIssue = await page
-        .getByRole('button')
-        .and(page.locator(accentedSelector))
-        .first();
+      const buttonWithIssue = page.getByRole('button').and(page.locator(accentedSelector)).first();
       await expectElementStyles(page, buttonWithIssue, {
         primaryColor: 'rgb(0, 0, 0)',
         secondaryColor: 'rgb(255, 255, 255)',
@@ -39,11 +33,11 @@ test.describe('Accented', () => {
     test('issues are sorted by impact and have specific background colors', async ({ page }) => {
       await page.goto('/');
       const dialog = await openAccentedDialog(page, '#various-impacts');
-      const impactElements = await dialog.getByText(/User impact:/);
+      const impactElements = dialog.getByText(/User impact:/);
       const impacts = await impactElements.evaluateAll((elements) =>
         elements.map((element) => element.textContent?.match(/User impact: (\w+)$/)?.[1]),
       );
-      await expect(impacts).toEqual(['critical', 'critical', 'serious', 'moderate', 'minor']);
+      expect(impacts).toEqual(['critical', 'critical', 'serious', 'moderate', 'minor']);
 
       const colorMap = (await isDarkMode(page))
         ? {
@@ -62,7 +56,7 @@ test.describe('Accented', () => {
       const backgroundColors = await impactElements.evaluateAll((elements) =>
         elements.map((element) => window.getComputedStyle(element).backgroundColor),
       );
-      await expect(backgroundColors).toEqual([
+      expect(backgroundColors).toEqual([
         colorMap.critical,
         colorMap.critical,
         colorMap.serious,
@@ -89,8 +83,9 @@ test.describe('Accented', () => {
         page,
       }) => {
         await page.goto('/');
-        const elementWithIssue = await page.locator(`#button-in-shadow-dom${accentedSelector}`);
+        const elementWithIssue = page.locator(`#button-in-shadow-dom${accentedSelector}`);
         await elementWithIssue.scrollIntoViewIfNeeded();
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
         await page.waitForTimeout(200);
         const triggerContainer = await getTriggerContainer(page, elementWithIssue);
         await expectElementAndTriggerToBeAligned(elementWithIssue, triggerContainer);

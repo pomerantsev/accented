@@ -19,9 +19,9 @@ export async function expectElementStyles(page: Page, element: Locator, props: P
       computedStyle.getPropertyValue('outline-style'),
     ];
   });
-  await expect(outlineColor).toBe(props.primaryColor || 'oklch(0.5 0.3 0)');
-  await expect(outlineWidth).toBe(props.outlineWidth || '2px');
-  await expect(outlineStyle).toBe(props.outlineStyle || 'solid');
+  expect(outlineColor).toBe(props.primaryColor || 'oklch(0.5 0.3 0)');
+  expect(outlineWidth).toBe(props.outlineWidth || '2px');
+  expect(outlineStyle).toBe(props.outlineStyle || 'solid');
 
   const trigger = await getTrigger(await getTriggerContainer(page, element));
   const [triggerColor, triggerBackgroundColor] = await trigger.evaluate((el) => {
@@ -32,6 +32,6 @@ export async function expectElementStyles(page: Page, element: Locator, props: P
     ];
   });
 
-  await expect(triggerColor).toBe(props.secondaryColor || 'oklch(0.98 0 0)');
-  await expect(triggerBackgroundColor).toBe(props.primaryColor || 'oklch(0.5 0.3 0)');
+  expect(triggerColor).toBe(props.secondaryColor || 'oklch(0.98 0 0)');
+  expect(triggerBackgroundColor).toBe(props.primaryColor || 'oklch(0.5 0.3 0)');
 }

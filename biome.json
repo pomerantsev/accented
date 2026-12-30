@@ -18,8 +18,14 @@
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "linter": {
     "enabled": true,
+    "domains": {
+      "playwright": "recommended"
+    },
     "rules": {
       "preset": "recommended",
+      "complexity": {
+        "noPlaywrightUselessAwait": "error"
+      },
       "correctness": {
         "noUnusedFunctionParameters": "error",
         "noUnusedImports": "error",
@@ -27,15 +33,25 @@
         "noUnusedVariables": "error",
         "useParseIntRadix": "error"
       },
-      "nursery": {},
+      "nursery": {
+        "noPlaywrightUnsafeReferences": "error"
+      },
       "style": {
         "noDescendingSpecificity": "error",
         "noNonNullAssertion": "off",
+        "noPlaywrightElementHandle": "error",
+        "noPlaywrightEval": "error",
+        "noPlaywrightWaitForSelector": "error",
         "useImportType": "error"
       },
       "suspicious": {
         "noDoubleEquals": { "level": "error", "options": { "ignoreNull": false } },
         "noExplicitAny": "off",
+        "noPlaywrightForceOption": "error",
+        "noPlaywrightNetworkidle": "error",
+        "noPlaywrightPagePause": "error",
+        "noPlaywrightWaitForNavigation": "error",
+        "noPlaywrightWaitForTimeout": "error",
         "noShadow": "error"
       }
     }

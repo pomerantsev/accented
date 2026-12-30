@@ -27,7 +27,7 @@ test.describe('Accented', () => {
       test('adds an Accented-specific stylesheet to the document', async ({ page }) => {
         await page.goto('/');
         const adoptedStyleSheets = await page.evaluate(() => document.adoptedStyleSheets);
-        await expect(adoptedStyleSheets).toHaveLength(1);
+        expect(adoptedStyleSheets).toHaveLength(1);
       });
 
       test('adds its attributes to elements, and adds triggers in supporting browsers', async ({
@@ -36,10 +36,10 @@ test.describe('Accented', () => {
         await page.goto('/');
         await page.locator(accentedSelector).first().waitFor();
         const count = await page.locator(accentedSelector).count();
-        await expect(count).toBeGreaterThan(0);
+        expect(count).toBeGreaterThan(0);
 
         const triggerCount = await page.locator(accentedTriggerElementName).count();
-        await expect(triggerCount).toBe(count);
+        expect(triggerCount).toBe(count);
       });
 
       test('triggers have meaningful accessible names', async ({ page }) => {
@@ -48,11 +48,11 @@ test.describe('Accented', () => {
         const htmlTriggerCount = await page
           .getByRole('button', { name: 'Accessibility issues in html' })
           .count();
-        await expect(htmlTriggerCount).toBe(1);
+        expect(htmlTriggerCount).toBe(1);
         const buttonTriggerCount = await page
           .getByRole('button', { name: 'Accessibility issues in button' })
           .count();
-        await expect(buttonTriggerCount).toBeGreaterThan(1);
+        expect(buttonTriggerCount).toBeGreaterThan(1);
       });
 
       test('an element with issues can still be interacted with', async ({
@@ -60,7 +60,7 @@ test.describe('Accented', () => {
         consoleMessages,
       }) => {
         await page.goto('?no-console');
-        const buttonWithIssue = await page.locator(`#button-with-single-issue${accentedSelector}`);
+        const buttonWithIssue = page.locator(`#button-with-single-issue${accentedSelector}`);
         await buttonWithIssue.click();
         await consoleMessages.waitFor((message) => message.text() === 'Button clicked');
       });
@@ -69,36 +69,39 @@ test.describe('Accented', () => {
         page,
       }) => {
         await page.goto('?throttle-wait=100');
-        await page.locator(`#low-contrast-list-item${accentedSelector}`);
-        const addDivToListButton = await page.getByRole('button', { name: 'Add div to list' });
+        await page.locator(`#low-contrast-list-item${accentedSelector}`).waitFor();
+        const addDivToListButton = page.getByRole('button', { name: 'Add div to list' });
         await addDivToListButton.click();
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #717
         await page.waitForTimeout(500);
 
         // We know that the list contains a div, but the structural issue on the list may also be caused
         // by the trigger that's set on the low-contrast element,
         // so we decided not to report such cases.
-        expect(
-          await page.locator(`#correctly-structured-list${accentedSelector}`),
+        await expect(
+          page.locator(`#correctly-structured-list${accentedSelector}`),
         ).not.toBeVisible();
-        const increaseListItemContrastButton = await page.getByRole('button', {
+        const increaseListItemContrastButton = page.getByRole('button', {
           name: 'Increase list item contrast',
         });
         await increaseListItemContrastButton.click();
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #717
         await page.waitForTimeout(500);
 
         // Now the only issue in the list is the structural one (a div as a child of a ul),
         // however on the last scan the issue trigger on the low-contrast item was still present,
         // so this time the issue on the parent will not be reported.
-        expect(
-          await page.locator(`#correctly-structured-list${accentedSelector}`),
+        await expect(
+          page.locator(`#correctly-structured-list${accentedSelector}`),
         ).not.toBeVisible();
 
         await addDivToListButton.click();
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #717
         await page.waitForTimeout(500);
 
         // Now finally we ran the scan without any triggers present,
         // so the issue will be reported.
-        expect(await page.locator(`#correctly-structured-list${accentedSelector}`)).toBeVisible();
+        await expect(page.locator(`#correctly-structured-list${accentedSelector}`)).toBeVisible();
       });
 
       test('doesn’t introduce new elements that aren’t triggers', async ({ page }) => {
@@ -125,12 +128,12 @@ test.describe('Accented', () => {
 
       test('removes the Accented-specific stylesheet from the document', async ({ page }) => {
         const adoptedStyleSheets = await page.evaluate(() => document.adoptedStyleSheets);
-        await expect(adoptedStyleSheets).toHaveLength(0);
+        expect(adoptedStyleSheets).toHaveLength(0);
       });
 
       test('Accented-specific attributes and triggers are removed', async ({ page }) => {
         const count = await page.locator(accentedSelector).count();
-        await expect(count).toBe(0);
+        expect(count).toBe(0);
 
         const triggerCount = await page.locator(accentedTriggerElementName).count();
         expect(triggerCount).toBe(0);
@@ -140,7 +143,7 @@ test.describe('Accented', () => {
         await page.getByRole('button', { name: 'Toggle Accented' }).click();
         await page.locator(accentedSelector).first().waitFor();
         const count = await page.locator(accentedSelector).count();
-        await expect(count).toBeGreaterThan(0);
+        expect(count).toBeGreaterThan(0);
       });
     });
   });
@@ -164,9 +167,9 @@ test.describe('Accented', () => {
       page,
     }) => {
       const initialCount = await page.locator(accentedSelector).count();
-      const button = await page.getByRole('button', { name: 'Add one element with an issue' });
+      const button = page.getByRole('button', { name: 'Add one element with an issue' });
       await button.click();
-      const newButton1 = await page.getByRole('button', { name: 'Button 1' });
+      const newButton1 = page.getByRole('button', { name: 'Button 1' });
       await expect(newButton1).toHaveAttribute(accentedDataAttr);
       const finalCount = await page.locator(accentedSelector).count();
       const finalTriggerCount = await page.locator(accentedTriggerElementName).count();
@@ -178,7 +181,7 @@ test.describe('Accented', () => {
       page,
     }) => {
       const initialCount = await page.locator(accentedSelector).count();
-      const button = await page.getByRole('button', { name: 'Remove button' });
+      const button = page.getByRole('button', { name: 'Remove button' });
       await button.click();
       await expect(page.locator(accentedSelector)).toHaveCount(initialCount - 1);
       // The removed element takes its attribute with it, but its trigger is a sibling
@@ -192,7 +195,7 @@ test.describe('Accented', () => {
       const buttonWithIssue = page.locator('#button-with-single-issue');
       await expect(buttonWithIssue).toHaveAttribute(accentedDataAttr);
       const initialCount = await page.locator(accentedSelector).count();
-      const button = await page.getByRole('button', { name: 'Add text to button' });
+      const button = page.getByRole('button', { name: 'Add text to button' });
       await button.click();
       await expect(buttonWithIssue).not.toHaveAttribute(accentedDataAttr);
       const finalCount = await page.locator(accentedSelector).count();
@@ -260,22 +263,22 @@ test.describe('Accented', () => {
 
       for (const { baseFontSize, expectedTriggerSize, expectedIssueLinkFontSize } of sizes) {
         await page.goto(`?base-font-size=${baseFontSize}`);
-        const buttonWithIssue = await page.locator('#button-with-single-issue');
+        const buttonWithIssue = page.locator('#button-with-single-issue');
         const triggerContainer = await getTriggerContainer(page, buttonWithIssue);
         const trigger = await getTrigger(triggerContainer);
         const triggerInlineSize = await trigger.evaluate(
           (node) => window.getComputedStyle(node).inlineSize,
         );
-        await expect(round(triggerInlineSize)).toBe(expectedTriggerSize);
+        expect(round(triggerInlineSize)).toBe(expectedTriggerSize);
 
         await trigger.click();
-        const issueLink = await page.getByRole('link', {
+        const issueLink = page.getByRole('link', {
           name: 'Buttons must have discernible text',
         });
         const issueLinkFontSize = await issueLink.evaluate(
           (node) => window.getComputedStyle(node).fontSize,
         );
-        await expect(round(issueLinkFontSize)).toBe(expectedIssueLinkFontSize);
+        expect(round(issueLinkFontSize)).toBe(expectedIssueLinkFontSize);
       }
     });
 
@@ -286,6 +289,7 @@ test.describe('Accented', () => {
       const elements = await page.locator(accentedSelector).all();
       for (const element of elements) {
         await element.scrollIntoViewIfNeeded();
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
         await page.waitForTimeout(200);
         const triggerContainer = await getTriggerContainer(page, element);
         const direction = await triggerContainer.evaluate(
@@ -309,6 +313,7 @@ test.describe('Accented', () => {
       const elements = await page.locator(accentedSelector).all();
       for (const element of elements) {
         await element.scrollIntoViewIfNeeded();
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
         await page.waitForTimeout(200);
         const triggerContainer = await getTriggerContainer(page, element);
         await expectElementAndTriggerToBeAligned(element, triggerContainer);
@@ -316,6 +321,7 @@ test.describe('Accented', () => {
       await page.setViewportSize({ width: 400, height: 400 });
       for (const element of elements) {
         await element.scrollIntoViewIfNeeded();
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
         await page.waitForTimeout(200);
         const triggerContainer = await getTriggerContainer(page, element);
         await expectElementAndTriggerToBeAligned(element, triggerContainer);
@@ -325,11 +331,11 @@ test.describe('Accented', () => {
     test('trigger positions get updated in scrollable regions and are hidden from view when scrolled out', async ({
       page,
     }) => {
-      const scrollableRegion = await page.locator('#scrollable-region');
-      const button1 = await page.locator('#scrollable-test-button-1');
+      const scrollableRegion = page.locator('#scrollable-region');
+      const button1 = page.locator('#scrollable-test-button-1');
       const button1TriggerContainer = await getTriggerContainer(page, button1);
       const button1Trigger = await getTrigger(button1TriggerContainer);
-      const button2 = await page.locator('#scrollable-test-button-2');
+      const button2 = page.locator('#scrollable-test-button-2');
       const button2TriggerContainer = await getTriggerContainer(page, button2);
       const button2Trigger = await getTrigger(button2TriggerContainer);
 
@@ -338,18 +344,21 @@ test.describe('Accented', () => {
       }
 
       await scrollableRegion.scrollIntoViewIfNeeded();
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expect(button1Trigger).toBeVisible();
       await expectElementAndTriggerToBeAligned(button1, button1TriggerContainer);
       await expectToBeHiddenOutsideScrollableRegion(button2Trigger);
 
       await scrollableRegion.evaluate((element) => element.scrollBy(0, 10));
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expect(button1Trigger).toBeVisible();
       await expectElementAndTriggerToBeAligned(button1, button1TriggerContainer);
       await expectToBeHiddenOutsideScrollableRegion(button2Trigger);
 
       await button2.scrollIntoViewIfNeeded();
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expectToBeHiddenOutsideScrollableRegion(button1TriggerContainer);
       await expect(button2Trigger).toBeVisible();
@@ -357,18 +366,19 @@ test.describe('Accented', () => {
     });
 
     test('trigger position is correct for a sticky positioned element', async ({ page }) => {
-      const button2 = await page.locator('#scrollable-test-button-2');
-      const stickyElement = await page.locator('#sticky');
+      const button2 = page.locator('#scrollable-test-button-2');
+      const stickyElement = page.locator('#sticky');
       const stickyElementTriggerContainer = await getTriggerContainer(page, stickyElement);
 
       await button2.scrollIntoViewIfNeeded();
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expectElementAndTriggerToBeAligned(stickyElement, stickyElementTriggerContainer);
     });
 
     test('outlines change color if certain CSS props are set', async ({ page }) => {
       await page.goto('?name=green-accented');
-      const buttonWithIssue = await page
+      const buttonWithIssue = page
         .getByRole('button')
         .and(page.locator('[data-green-accented]'))
         .first();
@@ -376,11 +386,11 @@ test.describe('Accented', () => {
         const computedStyle = window.getComputedStyle(buttonElement);
         return computedStyle.getPropertyValue('outline-color');
       });
-      await expect(outlineColor).toBe('rgb(0, 128, 0)');
+      expect(outlineColor).toBe('rgb(0, 128, 0)');
     });
 
     test('trigger is interactable if the element with issues has a z-index', async ({ page }) => {
-      const buttonWithIssue = await page.locator('#z-index-button');
+      const buttonWithIssue = page.locator('#z-index-button');
       await buttonWithIssue.scrollIntoViewIfNeeded();
       const triggerContainer = await getTriggerContainer(page, buttonWithIssue);
       const trigger = await getTrigger(triggerContainer);
@@ -388,81 +398,84 @@ test.describe('Accented', () => {
     });
 
     test('a trigger is added for issues in the <html> element', async ({ page }) => {
-      const html = await page.locator('html');
+      const html = page.locator('html');
       const triggerContainer = await getTriggerContainer(page, html);
       await expect(triggerContainer).toBeVisible();
     });
 
     test('a trigger is positioned correctly on a fixed-positioned element', async ({ page }) => {
-      const fixedPositionSection = await page.locator('section#fixed-position');
+      const fixedPositionSection = page.locator('section#fixed-position');
       const triggerContainer = await getTriggerContainer(page, fixedPositionSection);
       await page.mouse.wheel(0, 10);
       await expectElementAndTriggerToBeAligned(fixedPositionSection, triggerContainer);
     });
 
     test('a trigger’s position remains correct on transforms', async ({ page }) => {
-      const elementWithTransforms = await page.locator('#transformed-button');
+      const elementWithTransforms = page.locator('#transformed-button');
       const triggerContainer = await getTriggerContainer(page, elementWithTransforms);
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expectElementAndTriggerToBeAligned(elementWithTransforms, triggerContainer);
-      (await page.getByRole('button', { name: 'Change button transform' })).click();
+      await page.getByRole('button', { name: 'Change button transform' }).click();
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expectElementAndTriggerToBeAligned(elementWithTransforms, triggerContainer);
-      (await page.getByRole('button', { name: 'Change section transform' })).click();
+      await page.getByRole('button', { name: 'Change section transform' }).click();
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expectElementAndTriggerToBeAligned(elementWithTransforms, triggerContainer);
     });
 
     test.describe('anchor positioning', () => {
       test('element with no anchors', async ({ page }) => {
-        const element = await page.getByRole('button', { name: 'Button with no anchors' });
+        const element = page.getByRole('button', { name: 'Button with no anchors' });
         const id = await element.getAttribute(accentedDataAttr);
         const style = await element.getAttribute('style');
-        await expect(style).toBe(`anchor-name: --accented-anchor-${id};`);
+        expect(style).toBe(`anchor-name: --accented-anchor-${id};`);
 
         await page.getByRole('button', { name: 'Toggle Accented' }).click();
 
         const styleAfterToggling = await element.getAttribute('style');
-        await expect(styleAfterToggling).toBe('');
+        expect(styleAfterToggling).toBe('');
       });
 
       test('element with anchors in a stylesheet', async ({ page }) => {
-        const element = await page.getByRole('button', {
+        const element = page.getByRole('button', {
           name: 'Button with anchors in a stylesheet',
         });
         const id = await element.getAttribute(accentedDataAttr);
         const style = await element.getAttribute('style');
-        await expect(style).toBe(`anchor-name: --foo, --bar, --accented-anchor-${id};`);
+        expect(style).toBe(`anchor-name: --foo, --bar, --accented-anchor-${id};`);
 
         await page.getByRole('button', { name: 'Toggle Accented' }).click();
 
         const styleAfterToggling = await element.getAttribute('style');
-        await expect(styleAfterToggling).toBe('anchor-name: --foo, --bar;');
+        expect(styleAfterToggling).toBe('anchor-name: --foo, --bar;');
       });
 
       test('element with anchors in a style attribute', async ({ page }) => {
-        const element = await page.getByRole('button', {
+        const element = page.getByRole('button', {
           name: 'Button with anchors in a style attribute',
         });
         const id = await element.getAttribute(accentedDataAttr);
         const style = await element.getAttribute('style');
-        await expect(style).toBe(`anchor-name: --foo, --bar, --accented-anchor-${id};`);
+        expect(style).toBe(`anchor-name: --foo, --bar, --accented-anchor-${id};`);
 
         await page.getByRole('button', { name: 'Toggle Accented' }).click();
 
         const styleAfterToggling = await element.getAttribute('style');
-        await expect(styleAfterToggling).toBe('anchor-name: --foo, --bar;');
+        expect(styleAfterToggling).toBe('anchor-name: --foo, --bar;');
       });
     });
 
     test('dialog styles are unaffected by host app styles', async ({ page }) => {
       await page.goto('?small-caps');
       await openAccentedDialog(page, '#over-2-issues');
-      const heading = await page.getByRole('heading', { name: 'Accessibility issues' });
+      const heading = page.getByRole('heading', { name: 'Accessibility issues' });
       const fontVariant = await heading.evaluate(
         (node) => window.getComputedStyle(node).fontVariant,
       );
-      await expect(fontVariant).toBe('normal');
+      expect(fontVariant).toBe('normal');
     });
   });
 
@@ -624,15 +637,16 @@ test.describe('Accented', () => {
       await page.goto('?no-page');
 
       // Wait a moment for scanning to occur
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #717
       await page.waitForTimeout(1500);
 
       // No triggers should be added to the page
       const triggerCount = await page.locator(accentedTriggerElementName).count();
-      await expect(triggerCount).toBe(0);
+      expect(triggerCount).toBe(0);
 
       // No elements should have the accented data attribute
       const accentedElementsCount = await page.locator(accentedSelector).count();
-      await expect(accentedElementsCount).toBe(0);
+      expect(accentedElementsCount).toBe(0);
     });
 
     test('when page output is disabled, console output still works', async ({
@@ -658,21 +672,21 @@ test.describe('Accented', () => {
 
       // Check that no Accented stylesheets were added
       const adoptedStyleSheets = await page.evaluate(() => document.adoptedStyleSheets);
-      await expect(adoptedStyleSheets).toHaveLength(0);
+      expect(adoptedStyleSheets).toHaveLength(0);
     });
   });
 
   test.describe('web platform support', () => {
     test('if the issue is within a link, the link isn’t followed', async ({ page }) => {
       await page.goto('/');
-      const elementWithIssue = await page.locator('#issue-in-a-link-issue');
+      const elementWithIssue = page.locator('#issue-in-a-link-issue');
       const triggerContainer = await getTriggerContainer(page, elementWithIssue);
       const trigger = await getTrigger(triggerContainer);
       await elementWithIssue.scrollIntoViewIfNeeded();
       await trigger.click();
-      const closeButton = await page.getByRole('button', { name: 'Close' });
+      const closeButton = page.getByRole('button', { name: 'Close' });
       await closeButton.click();
-      const hash = new URL(await page.url()).hash;
+      const hash = new URL(page.url()).hash;
       expect(hash).toBe('');
     });
 
@@ -683,17 +697,17 @@ test.describe('Accented', () => {
       await page.goto('?throttle-wait=500&no-leading&no-console');
       const isLinkClicked = (message: ConsoleMessage) => message.text() === 'Link clicked';
 
-      const link = await page.locator('#issue-in-a-link-link');
+      const link = page.locator('#issue-in-a-link-link');
       await link.scrollIntoViewIfNeeded();
       await link.click();
       await consoleMessages.waitFor(isLinkClicked);
 
-      const elementWithIssue = await page.locator(`#issue-in-a-link-issue${accentedSelector}`);
+      const elementWithIssue = page.locator(`#issue-in-a-link-issue${accentedSelector}`);
       const triggerContainer = await getTriggerContainer(page, elementWithIssue);
       const trigger = await getTrigger(triggerContainer);
       await elementWithIssue.scrollIntoViewIfNeeded();
       await trigger.click();
-      const closeButton = await page.getByRole('button', { name: 'Close' });
+      const closeButton = page.getByRole('button', { name: 'Close' });
       await closeButton.click();
 
       // The click resolves after the handlers have run, so a message would have been logged by now.
@@ -703,7 +717,7 @@ test.describe('Accented', () => {
     test('issues in modal dialogs get reported correctly', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('button', { name: 'Open modal dialog' }).click();
-      const modalDialog = await page.locator('#modal-dialog');
+      const modalDialog = page.locator('#modal-dialog');
       await modalDialog.locator(accentedSelector).first().waitFor();
       const issueDialog = await openAccentedDialog(page, '#modal-dialog-button');
       await expect(issueDialog).toBeVisible();
@@ -717,7 +731,7 @@ test.describe('Accented', () => {
     test('issues in non-modal dialogs get reported correctly', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('button', { name: 'Open non-modal dialog' }).click();
-      const nonModalDialog = await page.locator('#non-modal-dialog');
+      const nonModalDialog = page.locator('#non-modal-dialog');
       await nonModalDialog.locator(accentedSelector).first().waitFor();
       const issueDialog = await openAccentedDialog(page, '#non-modal-dialog-button');
       await expect(issueDialog).toBeVisible();
@@ -730,22 +744,22 @@ test.describe('Accented', () => {
 
     test('issues in details elements get reported correctly', async ({ page }) => {
       await page.goto('/');
-      const details = await page.locator('#details');
-      const elementsWithIssues = await details.locator(accentedSelector);
+      const details = page.locator('#details');
+      const elementsWithIssues = details.locator(accentedSelector);
       await page.locator(accentedSelector).first().waitFor();
-      await expect(await elementsWithIssues.count()).toBe(0);
+      expect(await elementsWithIssues.count()).toBe(0);
       await details.locator('summary').click();
       await elementsWithIssues.first().waitFor();
-      await expect(await elementsWithIssues.count()).toBeGreaterThan(0);
+      expect(await elementsWithIssues.count()).toBeGreaterThan(0);
     });
 
     test('the Accented trigger on a <summary> is visible when collapsed', async ({ page }) => {
       await page.goto('/');
 
-      const summaryContainer = await page.locator('#summary');
+      const summaryContainer = page.locator('#summary');
       await summaryContainer.scrollIntoViewIfNeeded();
 
-      const summary = await summaryContainer.locator('summary');
+      const summary = summaryContainer.locator('summary');
 
       const triggerContainer = await getTriggerContainer(page, summary);
 
@@ -754,9 +768,10 @@ test.describe('Accented', () => {
 
     test('issue triggers are correctly positioned in fullscreen mode', async ({ page }) => {
       await page.goto('/');
-      const fullscreenContainer = await page.locator('#fullscreen-container');
-      const elementWithIssues = await fullscreenContainer.locator(accentedSelector).first();
+      const fullscreenContainer = page.locator('#fullscreen-container');
+      const elementWithIssues = fullscreenContainer.locator(accentedSelector).first();
       await page.getByRole('button', { name: 'Enter fullscreen' }).click();
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(1000);
       const triggerContainer = await getTriggerContainer(page, elementWithIssues);
       await expectElementAndTriggerToBeAligned(elementWithIssues, triggerContainer);
@@ -765,9 +780,10 @@ test.describe('Accented', () => {
     // This ensures that we don't use instanceof
     test('element with an issue moved from an iframe behaves as expected', async ({ page }) => {
       await page.goto('/');
-      (await page.getByRole('button', { name: 'Move element from iframe' })).click();
-      const elementWithIssue = await page.locator(`#button-from-iframe${accentedSelector}`);
+      await page.getByRole('button', { name: 'Move element from iframe' }).click();
+      const elementWithIssue = page.locator(`#button-from-iframe${accentedSelector}`);
       await elementWithIssue.scrollIntoViewIfNeeded();
+      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       const triggerContainer = await getTriggerContainer(page, elementWithIssue);
       await expectElementAndTriggerToBeAligned(elementWithIssue, triggerContainer);
@@ -781,21 +797,21 @@ test.describe('Accented', () => {
       test('the shadow root that contains elements with issues gets the Accented stylesheet', async ({
         page,
       }) => {
-        const shadowDOMContainer1 = await page.locator('#shadow-dom-container-1');
+        const shadowDOMContainer1 = page.locator('#shadow-dom-container-1');
         const adoptedStyleSheets = await shadowDOMContainer1.evaluate(
           (element) => element.shadowRoot?.adoptedStyleSheets,
         );
-        await expect(adoptedStyleSheets).toHaveLength(1);
+        expect(adoptedStyleSheets).toHaveLength(1);
       });
 
       test('the shadow root that doesn’t contain elements with issues doesn’t get the Accented stylesheet', async ({
         page,
       }) => {
-        const shadowDOMContainer2 = await page.locator('#shadow-dom-container-2');
+        const shadowDOMContainer2 = page.locator('#shadow-dom-container-2');
         const adoptedStyleSheets = await shadowDOMContainer2.evaluate(
           (element) => element.shadowRoot?.adoptedStyleSheets,
         );
-        await expect(adoptedStyleSheets).toHaveLength(0);
+        expect(adoptedStyleSheets).toHaveLength(0);
       });
     });
 
@@ -808,10 +824,10 @@ test.describe('Accented', () => {
       await consoleMessages.waitFor(isAccentedSummary);
 
       const count = await page.locator(accentedSelector).count();
-      await expect(count).toBe(0);
+      expect(count).toBe(0);
 
       const triggerCount = await page.locator(accentedTriggerElementName).count();
-      await expect(triggerCount).toBe(0);
+      expect(triggerCount).toBe(0);
     });
 
     test('an issue inside <head> is reported in the console, but a trigger is not rendered for it', async ({
@@ -823,21 +839,21 @@ test.describe('Accented', () => {
       await consoleMessages.waitFor(isAccentedSummary);
 
       const count = await page.locator(accentedSelector).count();
-      await expect(count).toBe(0);
+      expect(count).toBe(0);
 
       const triggerCount = await page.locator(accentedTriggerElementName).count();
-      await expect(triggerCount).toBe(0);
+      expect(triggerCount).toBe(0);
     });
 
     test('issues in table cells don’t break the table layout', async ({ page }) => {
       await page.goto('?axe-context-selector=%23table');
       await page.locator(accentedSelector).first().waitFor();
 
-      const tableSection = await page.locator('#table');
+      const tableSection = page.locator('#table');
       await tableSection.scrollIntoViewIfNeeded();
 
       const count = await page.locator(`${accentedSelector}:is(th, td)`).count();
-      await expect(count).toBe(2);
+      expect(count).toBe(2);
 
       const rows = await tableSection.locator('tr').all();
       for (const row of rows) {
@@ -853,7 +869,7 @@ test.describe('Accented', () => {
       await page.goto('/');
       const dialog = await openAccentedDialog(page, '#over-2-issues');
       await expect(dialog).toBeVisible();
-      const issueDescriptions = await dialog.locator('#issues > li');
+      const issueDescriptions = dialog.locator('#issues > li');
       expect(await issueDescriptions.count()).toBeGreaterThan(2);
       await expect(dialog).toContainText('role="directory"');
     });
@@ -873,6 +889,7 @@ test.describe('Accented', () => {
         const statusElement = page.locator('#issues-updated-status');
         await statusElement.waitFor();
         // Give the DOM a chance to stabilize
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #717
         await page.waitForTimeout(500);
         const updatedIssueDescriptionCount = await dialog.locator('#issues > li').count();
         expect(updatedIssueDescriptionCount).toBe(initialIssueDescriptionCount);
@@ -1032,29 +1049,32 @@ test.describe('Accented', () => {
       await page.goto('?name=my-name');
       await page.locator('[data-my-name]').first().waitFor();
       const count = await page.locator('[data-my-name]').count();
-      await expect(count).toBeGreaterThan(0);
+      expect(count).toBeGreaterThan(0);
     });
 
     test.describe('throttle', () => {
       test('leading: false', async ({ page }) => {
         await page.goto('?throttle-wait=100&no-leading');
         const count = await page.locator(accentedSelector).count();
-        await expect(count).toBe(0);
+        expect(count).toBe(0);
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #718
         await page.waitForTimeout(1000);
         const countAfter = await page.locator(accentedSelector).count();
-        await expect(countAfter).toBeGreaterThan(0);
+        expect(countAfter).toBeGreaterThan(0);
       });
 
       test('adding new elements with leading: true', async ({ page }) => {
         await page.goto('?throttle-wait=300');
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #718
         await page.waitForTimeout(350);
-        const button = await page.getByRole('button', { name: 'Add one element with an issue' });
+        const button = page.getByRole('button', { name: 'Add one element with an issue' });
         await button.click();
         await button.click();
-        const newButton1 = await page.getByRole('button', { name: 'Button 1' });
-        const newButton2 = await page.getByRole('button', { name: 'Button 2' });
+        const newButton1 = page.getByRole('button', { name: 'Button 1' });
+        const newButton2 = page.getByRole('button', { name: 'Button 2' });
         await expect(newButton1).toHaveAttribute(accentedDataAttr);
         await expect(newButton2).not.toHaveAttribute(accentedDataAttr, { timeout: 50 });
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #718
         await page.waitForTimeout(350);
         await expect(newButton1).toHaveAttribute(accentedDataAttr);
         await expect(newButton2).toHaveAttribute(accentedDataAttr);
@@ -1062,14 +1082,16 @@ test.describe('Accented', () => {
 
       test('adding new elements with leading: false', async ({ page }) => {
         await page.goto('?throttle-wait=1000&no-leading');
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #718
         await page.waitForTimeout(1100);
-        const button = await page.getByRole('button', { name: 'Add one element with an issue' });
+        const button = page.getByRole('button', { name: 'Add one element with an issue' });
         await button.click();
         await button.click();
-        const newButton1 = await page.getByRole('button', { name: 'Button 1' });
-        const newButton2 = await page.getByRole('button', { name: 'Button 2' });
+        const newButton1 = page.getByRole('button', { name: 'Button 1' });
+        const newButton2 = page.getByRole('button', { name: 'Button 2' });
         await expect(newButton1).not.toHaveAttribute(accentedDataAttr, { timeout: 50 });
         await expect(newButton2).not.toHaveAttribute(accentedDataAttr, { timeout: 50 });
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #718
         await page.waitForTimeout(1100);
         await expect(newButton1).toHaveAttribute(accentedDataAttr);
         await expect(newButton2).toHaveAttribute(accentedDataAttr);
@@ -1081,19 +1103,19 @@ test.describe('Accented', () => {
       await page.locator(accentedSelector).first().waitFor();
       const count = await page.locator(accentedSelector).count();
       // We only added one element with a WCAG 2.1 AA issue.
-      await expect(count).toBe(1);
+      expect(count).toBe(1);
     });
 
     test('rules', async ({ page }) => {
       await page.goto('/');
       await page.locator(accentedSelector).first().waitFor();
       const totalCount = await page.locator(accentedSelector).count();
-      await expect(totalCount).toBeGreaterThan(0);
+      expect(totalCount).toBeGreaterThan(0);
       await page.goto('?disable-rules=button-name');
       await page.locator(accentedSelector).first().waitFor();
       const countWithoutButtonName = await page.locator(accentedSelector).count();
-      await expect(countWithoutButtonName).toBeGreaterThan(1);
-      await expect(countWithoutButtonName).toBeLessThan(totalCount);
+      expect(countWithoutButtonName).toBeGreaterThan(1);
+      expect(countWithoutButtonName).toBeLessThan(totalCount);
     });
 
     test.describe('context', () => {
@@ -1101,24 +1123,24 @@ test.describe('Accented', () => {
         await page.goto('/');
         await page.locator(accentedSelector).first().waitFor();
         const totalCount = await page.locator(accentedSelector).count();
-        await expect(totalCount).toBeGreaterThan(0);
+        expect(totalCount).toBeGreaterThan(0);
         await page.goto('?axe-context-selector=button');
         await page.locator(accentedSelector).first().waitFor();
         const countOnlyButtons = await page.locator(accentedSelector).count();
-        await expect(countOnlyButtons).toBeGreaterThan(1);
-        await expect(countOnlyButtons).toBeLessThan(totalCount);
+        expect(countOnlyButtons).toBeGreaterThan(1);
+        expect(countOnlyButtons).toBeLessThan(totalCount);
       });
 
       test('element', async ({ page }) => {
         await page.goto('/');
         await page.locator(accentedSelector).first().waitFor();
         const totalCount = await page.locator(accentedSelector).count();
-        await expect(totalCount).toBeGreaterThan(0);
+        expect(totalCount).toBeGreaterThan(0);
         await page.goto('?axe-context-body');
         await page.locator(accentedSelector).first().waitFor();
         const countOnlyBody = await page.locator(accentedSelector).count();
-        await expect(countOnlyBody).toBeGreaterThan(1);
-        await expect(countOnlyBody).toBeLessThan(totalCount);
+        expect(countOnlyBody).toBeGreaterThan(1);
+        expect(countOnlyBody).toBeLessThan(totalCount);
 
         // Also implicitly testing that passing an element as context
         // doesn't throw an error.
@@ -1129,19 +1151,19 @@ test.describe('Accented', () => {
         await page.goto('/');
         await page.locator(accentedSelector).first().waitFor();
         const totalCount = await page.locator(accentedSelector).count();
-        await expect(totalCount).toBeGreaterThan(0);
+        expect(totalCount).toBeGreaterThan(0);
         await page.goto('?axe-context-shadow-dom');
         await page.locator(accentedSelector).first().waitFor();
         const countOnlyShadowDom = await page.locator(accentedSelector).count();
-        await expect(countOnlyShadowDom).toBeGreaterThan(0);
-        await expect(countOnlyShadowDom).toBeLessThan(totalCount);
+        expect(countOnlyShadowDom).toBeGreaterThan(0);
+        expect(countOnlyShadowDom).toBeLessThan(totalCount);
       });
 
       test('node list', async ({ page }) => {
         await page.goto('/');
         await page.locator(accentedSelector).first().waitFor();
         const totalCount = await page.locator(accentedSelector).count();
-        await expect(totalCount).toBeGreaterThan(0);
+        expect(totalCount).toBeGreaterThan(0);
         /**
          * This is not the same test as the one with axe-context-selector.
          * The axe-context-nodelist query param is used to pass a NodeList
@@ -1152,41 +1174,41 @@ test.describe('Accented', () => {
         await page.goto('?axe-context-nodelist=button');
         await page.locator(accentedSelector).first().waitFor();
         const countOnlyButtons = await page.locator(accentedSelector).count();
-        await expect(countOnlyButtons).toBeGreaterThan(1);
-        await expect(countOnlyButtons).toBeLessThan(totalCount);
+        expect(countOnlyButtons).toBeGreaterThan(1);
+        expect(countOnlyButtons).toBeLessThan(totalCount);
       });
 
       test('selector array', async ({ page }) => {
         await page.goto('/');
         await page.locator(accentedSelector).first().waitFor();
         const totalCount = await page.locator(accentedSelector).count();
-        await expect(totalCount).toBeGreaterThan(0);
+        expect(totalCount).toBeGreaterThan(0);
 
         await page.goto('?axe-context-selector=button');
         await page.locator(accentedSelector).first().waitFor();
         const buttonCount = await page.locator(accentedSelector).count();
-        await expect(buttonCount).toBeGreaterThan(0);
+        expect(buttonCount).toBeGreaterThan(0);
 
         await page.goto('?axe-context-selector-array=button,input');
         await page.locator(accentedSelector).first().waitFor();
         const buttonAndInputCount = await page.locator(accentedSelector).count();
-        await expect(buttonAndInputCount).toBeGreaterThan(buttonCount);
-        await expect(buttonAndInputCount).toBeLessThan(totalCount);
+        expect(buttonAndInputCount).toBeGreaterThan(buttonCount);
+        expect(buttonAndInputCount).toBeLessThan(totalCount);
       });
 
       test('include / exclude', async ({ page }) => {
         await page.goto('?axe-context-selector=%23non-initial-content-blocks');
         await page.locator(accentedSelector).first().waitFor();
         const countWithinSection = await page.locator(accentedSelector).count();
-        await expect(countWithinSection).toBeGreaterThan(0);
+        expect(countWithinSection).toBeGreaterThan(0);
 
         await page.goto(
           '?axe-context-selector-include=%23non-initial-content-blocks&axe-context-selector-exclude=%23non-initial-content-blocks-contain',
         );
         await page.locator(accentedSelector).first().waitFor();
         const countWithinSectionAfterExclude = await page.locator(accentedSelector).count();
-        await expect(countWithinSectionAfterExclude).toBeGreaterThan(0);
-        await expect(countWithinSectionAfterExclude).toBeLessThan(countWithinSection);
+        expect(countWithinSectionAfterExclude).toBeGreaterThan(0);
+        expect(countWithinSectionAfterExclude).toBeLessThan(countWithinSection);
       });
 
       test('mutations outside the scoped context don’t cause new issues to be reported', async ({
@@ -1196,6 +1218,7 @@ test.describe('Accented', () => {
         await page.locator(accentedSelector).first().waitFor();
         const initialCount = await page.locator(accentedSelector).count();
         await page.getByRole('button', { name: 'Add text to button' }).click();
+        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #717
         await page.waitForTimeout(500);
         const finalCount = await page.locator(accentedSelector).count();
         expect(finalCount).toBe(initialCount);
