@@ -91,7 +91,7 @@ export async function expectOrdersContent(page: Page): Promise<void> {
   // Verify the main heading
   await expect(page.getByRole('heading', { name: 'Orders', level: 1 })).toBeVisible();
 
-  const table = await page.getByRole('table', { name: 'All orders' });
+  const table = page.getByRole('table', { name: 'All orders' });
 
   // Verify table headers are present (for desktop view) using table-specific locators
   await expect(table.locator('th:has-text("Order ID")')).toBeVisible();

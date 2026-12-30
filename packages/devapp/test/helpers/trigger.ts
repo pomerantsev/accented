@@ -4,11 +4,11 @@ import { expect } from '@playwright/test';
 export async function getTriggerContainer(page: Page, locator: Locator) {
   await expect(locator).toHaveAttribute('data-accented');
   const id = await locator.getAttribute('data-accented');
-  return await page.locator(`accented-trigger[data-id="${id}"]`);
+  return page.locator(`accented-trigger[data-id="${id}"]`);
 }
 
 export async function getTrigger(triggerContainer: Locator) {
-  return await triggerContainer.locator('#trigger');
+  return triggerContainer.locator('#trigger');
 }
 
 export async function getTransform(element: Locator) {

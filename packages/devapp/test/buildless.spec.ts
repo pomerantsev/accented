@@ -18,9 +18,9 @@ test.describe('Buildless importing of Accented', () => {
       }
     });
     await page.goto('/buildless.html');
-    const elementWithIssue = await page.locator(accentedSelector);
+    const elementWithIssue = page.locator(accentedSelector);
     await expect(elementWithIssue).toBeVisible();
-    await expect(allMessages.length).toBeGreaterThan(0);
-    await expect(errors.length).toBe(0);
+    expect(allMessages.length).toBeGreaterThan(0);
+    expect(errors.length).toBe(0);
   });
 });
