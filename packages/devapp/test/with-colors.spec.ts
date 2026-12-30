@@ -85,8 +85,6 @@ test.describe('Accented', () => {
         await page.goto('/');
         const elementWithIssue = page.locator(`#button-in-shadow-dom${accentedSelector}`);
         await elementWithIssue.scrollIntoViewIfNeeded();
-        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-        await page.waitForTimeout(200);
         const triggerContainer = await getTriggerContainer(page, elementWithIssue);
         await expectElementAndTriggerToBeAligned(elementWithIssue, triggerContainer);
         await expectElementStyles(page, elementWithIssue);

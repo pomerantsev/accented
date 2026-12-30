@@ -23,11 +23,17 @@ async function getBoundingClientRect(element: Locator) {
   });
 }
 
+/**
+ * Retries until the trigger is aligned with the element, because triggers are repositioned asynchronously.
+ *
+ * This can't tell whether the element is still about to move: if it is, the check passes on the old position.
+ * So after an action whose effect may be delayed, first wait for that effect in the test,
+ * e.g. for `:fullscreen` to match after requesting fullscreen.
+ */
 export async function expectElementAndTriggerToBeAligned(
   element: Locator,
   triggerContainer: Locator,
 ) {
-  const elementRect = await getBoundingClientRect(element);
   const direction = await element.evaluate((el) => window.getComputedStyle(el).direction);
   const side = direction === 'ltr' ? 'right' : 'left';
   const trigger = await getTrigger(triggerContainer);
@@ -39,11 +45,14 @@ export async function expectElementAndTriggerToBeAligned(
     el.style.setProperty('margin-block-start', '0');
   });
 
-  const triggerRect = await getBoundingClientRect(trigger);
+  await expect(async () => {
+    const elementRect = await getBoundingClientRect(element);
+    const triggerRect = await getBoundingClientRect(trigger);
 
-  // We check for approximate equality because some browsers may not line the elements up precisely.
-  expect(triggerRect[side]).toBeGreaterThan(elementRect[side] - 2);
-  expect(triggerRect[side]).toBeLessThan(elementRect[side] + 2);
-  expect(triggerRect.top).toBeGreaterThan(elementRect.top - 2);
-  expect(triggerRect.top).toBeLessThan(elementRect.top + 2);
+    // We check for approximate equality because some browsers may not line the elements up precisely.
+    expect(triggerRect[side]).toBeGreaterThan(elementRect[side] - 2);
+    expect(triggerRect[side]).toBeLessThan(elementRect[side] + 2);
+    expect(triggerRect.top).toBeGreaterThan(elementRect.top - 2);
+    expect(triggerRect.top).toBeLessThan(elementRect.top + 2);
+  }).toPass();
 }
