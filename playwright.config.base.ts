@@ -40,6 +40,9 @@ export const desktopBrowserProjects: Array<Project> = [
   },
 ];
 
+/** Matches Playwright's default assertion timeout as of 2026-12-30 (v1.66.1). */
+const assertionTimeout = 5000;
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -61,6 +64,12 @@ export function createPlaywrightConfig({ port, webServerCommand, projects }: Opt
     workers: process.env.CI ? 1 : undefined,
     /* Reporter to use. See https://playwright.dev/docs/test-reporters */
     reporter: [['html', { outputFolder: './playwright/report' }]],
+    expect: {
+      timeout: assertionTimeout,
+      /* toPass doesn't use the timeout above.
+         Without its own timeout, it retries until the whole test times out. */
+      toPass: { timeout: assertionTimeout },
+    },
     /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
     use: {
       /* Base URL to use in actions like `await page.goto('/')`. */

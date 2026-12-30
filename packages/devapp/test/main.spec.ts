@@ -11,6 +11,7 @@ import {
   isScanContextFromCallback,
 } from './helpers/console';
 import { openAccentedDialog } from './helpers/dialog';
+import { waitForAnimationFrames } from './helpers/page';
 import {
   expectElementAndTriggerToBeAligned,
   getTrigger,
@@ -284,22 +285,12 @@ test.describe('Accented', () => {
 
     test('triggers are rendered in the correct positions, and are all interactable', async ({
       page,
-      browserName,
     }) => {
       const elements = await page.locator(accentedSelector).all();
       for (const element of elements) {
         await element.scrollIntoViewIfNeeded();
-        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-        await page.waitForTimeout(200);
         const triggerContainer = await getTriggerContainer(page, element);
-        const direction = await triggerContainer.evaluate(
-          (el) => window.getComputedStyle(el).direction,
-        );
-        // Temporarily exclude rtl elements from the position assertion,
-        // until the regression is fixed: https://bugzilla.mozilla.org/show_bug.cgi?id=2031145
-        if (!(browserName === 'firefox' && direction === 'rtl')) {
-          await expectElementAndTriggerToBeAligned(element, triggerContainer);
-        }
+        await expectElementAndTriggerToBeAligned(element, triggerContainer);
 
         const issueDialog = await openAccentedDialog(page, element);
         await expect(issueDialog).toBeVisible();
@@ -313,16 +304,21 @@ test.describe('Accented', () => {
       const elements = await page.locator(accentedSelector).all();
       for (const element of elements) {
         await element.scrollIntoViewIfNeeded();
-        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-        await page.waitForTimeout(200);
         const triggerContainer = await getTriggerContainer(page, element);
         await expectElementAndTriggerToBeAligned(element, triggerContainer);
       }
+
+      const button = page.locator('#button-with-single-issue');
+      const buttonTriggerContainer = await getTriggerContainer(page, button);
+      await button.scrollIntoViewIfNeeded();
+      await expectElementAndTriggerToBeAligned(button, buttonTriggerContainer);
       await page.setViewportSize({ width: 400, height: 400 });
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(400);
+      // Check one element before scrolling, because scrolling also updates trigger positions.
+      await expectElementAndTriggerToBeAligned(button, buttonTriggerContainer);
+
       for (const element of elements) {
         await element.scrollIntoViewIfNeeded();
-        // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-        await page.waitForTimeout(200);
         const triggerContainer = await getTriggerContainer(page, element);
         await expectElementAndTriggerToBeAligned(element, triggerContainer);
       }
@@ -344,22 +340,16 @@ test.describe('Accented', () => {
       }
 
       await scrollableRegion.scrollIntoViewIfNeeded();
-      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-      await page.waitForTimeout(200);
       await expect(button1Trigger).toBeVisible();
       await expectElementAndTriggerToBeAligned(button1, button1TriggerContainer);
       await expectToBeHiddenOutsideScrollableRegion(button2Trigger);
 
       await scrollableRegion.evaluate((element) => element.scrollBy(0, 10));
-      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-      await page.waitForTimeout(200);
       await expect(button1Trigger).toBeVisible();
       await expectElementAndTriggerToBeAligned(button1, button1TriggerContainer);
       await expectToBeHiddenOutsideScrollableRegion(button2Trigger);
 
       await button2.scrollIntoViewIfNeeded();
-      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-      await page.waitForTimeout(200);
       await expectToBeHiddenOutsideScrollableRegion(button1TriggerContainer);
       await expect(button2Trigger).toBeVisible();
       await expectElementAndTriggerToBeAligned(button2, button2TriggerContainer);
@@ -371,8 +361,6 @@ test.describe('Accented', () => {
       const stickyElementTriggerContainer = await getTriggerContainer(page, stickyElement);
 
       await button2.scrollIntoViewIfNeeded();
-      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-      await page.waitForTimeout(200);
       await expectElementAndTriggerToBeAligned(stickyElement, stickyElementTriggerContainer);
     });
 
@@ -407,22 +395,25 @@ test.describe('Accented', () => {
       const fixedPositionSection = page.locator('section#fixed-position');
       const triggerContainer = await getTriggerContainer(page, fixedPositionSection);
       await page.mouse.wheel(0, 10);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(10);
+      // The element doesn't move, so the trigger is aligned even before Accented responds to the scroll.
+      // Give it a chance to respond, so that we'd notice if it moved the trigger.
+      await waitForAnimationFrames(page);
       await expectElementAndTriggerToBeAligned(fixedPositionSection, triggerContainer);
     });
 
     test('a trigger’s position remains correct on transforms', async ({ page }) => {
       const elementWithTransforms = page.locator('#transformed-button');
       const triggerContainer = await getTriggerContainer(page, elementWithTransforms);
-      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-      await page.waitForTimeout(200);
       await expectElementAndTriggerToBeAligned(elementWithTransforms, triggerContainer);
       await page.getByRole('button', { name: 'Change button transform' }).click();
-      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-      await page.waitForTimeout(200);
+      await expect(elementWithTransforms).toHaveAttribute('style', /scale\(2\)/);
       await expectElementAndTriggerToBeAligned(elementWithTransforms, triggerContainer);
       await page.getByRole('button', { name: 'Change section transform' }).click();
-      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-      await page.waitForTimeout(200);
+      await expect(page.locator('#transformed-section')).toHaveAttribute('style', /scale\(1\.2\)/);
+      // The trigger moves together with the section, so it's aligned even before Accented responds to the change.
+      // Give it a chance to respond, so that we'd notice if it moved the trigger.
+      await waitForAnimationFrames(page);
       await expectElementAndTriggerToBeAligned(elementWithTransforms, triggerContainer);
     });
 
@@ -770,10 +761,10 @@ test.describe('Accented', () => {
       await page.goto('/');
       const fullscreenContainer = page.locator('#fullscreen-container');
       const elementWithIssues = fullscreenContainer.locator(accentedSelector).first();
-      await page.getByRole('button', { name: 'Enter fullscreen' }).click();
-      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-      await page.waitForTimeout(1000);
+      // Make sure the trigger exists before entering fullscreen, so that it has to be repositioned.
       const triggerContainer = await getTriggerContainer(page, elementWithIssues);
+      await page.getByRole('button', { name: 'Enter fullscreen' }).click();
+      await expect(page.locator('#fullscreen-container:fullscreen')).toBeVisible();
       await expectElementAndTriggerToBeAligned(elementWithIssues, triggerContainer);
     });
 
@@ -783,8 +774,6 @@ test.describe('Accented', () => {
       await page.getByRole('button', { name: 'Move element from iframe' }).click();
       const elementWithIssue = page.locator(`#button-from-iframe${accentedSelector}`);
       await elementWithIssue.scrollIntoViewIfNeeded();
-      // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
-      await page.waitForTimeout(200);
       const triggerContainer = await getTriggerContainer(page, elementWithIssue);
       await expectElementAndTriggerToBeAligned(elementWithIssue, triggerContainer);
     });
