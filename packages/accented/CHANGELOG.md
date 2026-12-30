@@ -1,5 +1,13 @@
 # accented
 
+## 1.6.2
+
+### Patch Changes
+
+- Fix: don’t log “No accessibility issues” to the console before the first scan has finished ([#711](https://github.com/pomerantsev/accented/pull/711))
+
+- Scan changes that span multiple shadow roots (or the document and a shadow root) in a single axe-core run, instead of delaying part of them by at least one throttle period ([#710](https://github.com/pomerantsev/accented/pull/710))
+
 ## 1.6.1
 
 ### Dependencies
