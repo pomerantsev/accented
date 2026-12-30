@@ -69,7 +69,7 @@ test.describe('Accented', () => {
         page,
       }) => {
         await page.goto('?throttle-wait=100');
-        page.locator(`#low-contrast-list-item${accentedSelector}`);
+        await page.locator(`#low-contrast-list-item${accentedSelector}`).waitFor();
         const addDivToListButton = page.getByRole('button', { name: 'Add div to list' });
         await addDivToListButton.click();
         // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #717
@@ -416,11 +416,11 @@ test.describe('Accented', () => {
       // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expectElementAndTriggerToBeAligned(elementWithTransforms, triggerContainer);
-      page.getByRole('button', { name: 'Change button transform' }).click();
+      await page.getByRole('button', { name: 'Change button transform' }).click();
       // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expectElementAndTriggerToBeAligned(elementWithTransforms, triggerContainer);
-      page.getByRole('button', { name: 'Change section transform' }).click();
+      await page.getByRole('button', { name: 'Change section transform' }).click();
       // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
       await page.waitForTimeout(200);
       await expectElementAndTriggerToBeAligned(elementWithTransforms, triggerContainer);
@@ -780,7 +780,7 @@ test.describe('Accented', () => {
     // This ensures that we don't use instanceof
     test('element with an issue moved from an iframe behaves as expected', async ({ page }) => {
       await page.goto('/');
-      page.getByRole('button', { name: 'Move element from iframe' }).click();
+      await page.getByRole('button', { name: 'Move element from iframe' }).click();
       const elementWithIssue = page.locator(`#button-from-iframe${accentedSelector}`);
       await elementWithIssue.scrollIntoViewIfNeeded();
       // biome-ignore lint/suspicious/noPlaywrightWaitForTimeout: to be removed in #716
