@@ -74,7 +74,8 @@ async function runToCompletion(process, processArgs) {
     });
 
     spawnedProcess.on('close', (code) => {
-      resolve(code);
+      // `code` is null if the process was killed by a signal, and `process.exit(null)` means success.
+      resolve(code ?? 1);
     });
 
     spawnedProcess.on('error', (error) => {
@@ -90,6 +91,8 @@ const commonLycheeArgs = [
   '^https://www.npmjs.com/', // npmjs.com enabled Cloudflare security, which blocks curl requests
   '--exclude',
   '^https://stackoverflow.com/', // stackoverflow did something similar
+  '--exclude',
+  '^https://accessibility.huit.harvard.edu/', // responds with 403 to non-browser requests
   '--verbose',
   '--cache',
   '--max-retries',
@@ -102,10 +105,38 @@ const commonLycheeArgs = [
   ...(process.env.GITHUB_TOKEN ? ['--github-token', process.env.GITHUB_TOKEN] : []),
 ];
 
+const maxAttempts = 3;
+const retryDelayMs = 30_000;
+
+/**
+ * Lychee's own `--max-retries` only covers some failures (e.g. timeouts and 5xx responses).
+ * It doesn't cover most connection failures, which we intermittently get from accented.dev,
+ * so we re-run the whole command.
+ * With `--cache`, lychee persists successful results but not errors,
+ * so a re-run normally only requests the pages themselves and the failed links.
+ * (If a page itself fails to load, nothing is cached, and everything is checked again.)
+ */
+async function runLycheeWithRetries(lycheeArgs) {
+  let exitCode;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    exitCode = await runToCompletion('lychee', lycheeArgs);
+    if (exitCode === 0) {
+      break;
+    }
+    if (attempt < maxAttempts) {
+      console.log(
+        `Lychee exited with code ${exitCode} (attempt ${attempt} of ${maxAttempts}). Retrying in ${retryDelayMs / 1000}s...`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    }
+  }
+  return exitCode;
+}
+
 async function runLychee(urls) {
   try {
     let exitCode;
-    exitCode = await runToCompletion('lychee', [...commonLycheeArgs, ...urls]);
+    exitCode = await runLycheeWithRetries([...commonLycheeArgs, ...urls]);
 
     if (exitCode === 0) {
       /**
@@ -114,7 +145,7 @@ async function runLychee(urls) {
        * And yes, some links are checked twice.
        * I couldn't find a way to avoid this, but I think it's fine.
        */
-      exitCode = await runToCompletion('lychee', [
+      exitCode = await runLycheeWithRetries([
         ...commonLycheeArgs,
         '--exclude',
         '^https',

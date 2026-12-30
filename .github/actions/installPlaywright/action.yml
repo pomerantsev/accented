@@ -4,12 +4,21 @@ description: Cache and install Playwright browsers
 runs:
   using: 'composite'
   steps:
+    # Browser builds are OS-specific (WebKit links against system libraries),
+    # so the cache key has to change when `ubuntu-latest` moves to a new Ubuntu version.
+    # ImageOS is set on GitHub-hosted runners (e.g. "ubuntu24"),
+    # but it's only available to the shell, not in the `env` context.
+    - name: Get runner image OS
+      id: image
+      run: echo "os=${ImageOS:?}" >> "$GITHUB_OUTPUT"
+      shell: bash
+
     - name: Cache Playwright browsers
       uses: actions/cache@v5
       with:
         # Default Linux location for browsers (see https://playwright.dev/docs/browsers)
         path: ~/.cache/ms-playwright
-        key: playwright-${{ hashFiles('pnpm-lock.yaml') }}
+        key: playwright-${{ steps.image.outputs.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
     - name: Install Playwright browsers
       run: pnpm exec playwright install --with-deps
