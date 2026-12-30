@@ -151,4 +151,36 @@ suite('TaskQueue', () => {
     // 250 ms: Third measurement, callback called twice
     assert.equal(asyncCallback.mock.callCount(), 2);
   });
+
+  test('with leading: true, items added synchronously are processed together in the leading run', async () => {
+    const asyncCallback = createAsyncCallback(100);
+    const taskQueue = new TaskQueue<string>(asyncCallback, { wait: 100, leading: true });
+
+    // Several MutationObserver callbacks (e.g. one per shadow root) reporting a single DOM operation
+    // run back to back, before any microtasks they queue.
+    taskQueue.add('one');
+    taskQueue.addMultiple(['two', 'three']);
+
+    // No timers have advanced, only microtasks have been drained.
+    await setImmediate();
+    assert.equal(asyncCallback.mock.callCount(), 1);
+    assert.deepEqual(asyncCallback.mock.calls[0]?.arguments, [['one', 'two', 'three']]);
+
+    // 0 ms: Add "four" while the first callback is running
+    taskQueue.add('four');
+
+    // 100 ms: First callback completes
+    // 200 ms: Callback called for the second time
+
+    await wait(150);
+
+    // 150 ms: Callback still called only once
+    assert.equal(asyncCallback.mock.callCount(), 1);
+
+    await wait(100);
+
+    // 250 ms: Callback called twice, with only the item added after the leading run started
+    assert.equal(asyncCallback.mock.callCount(), 2);
+    assert.deepEqual(asyncCallback.mock.calls[1]?.arguments, [['four']]);
+  });
 });
