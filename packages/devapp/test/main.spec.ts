@@ -919,6 +919,30 @@ test.describe('Accented', () => {
       const thirdScan = await consoleMessages.waitFor(isScanContextFromCallback, 3);
       expect(await getScanContextIds(thirdScan)).toEqual(['button-with-single-issue']);
     });
+
+    test('includes all shadow roots affected by a single mutation in one scan', async ({
+      page,
+      consoleMessages,
+    }) => {
+      await page.goto('?no-console&scan-context&throttle-wait=0');
+      await consoleMessages.waitFor(isScanContextFromCallback);
+
+      // Each shadow root has its own mutation observer, so both report this move.
+      await page
+        .getByRole('button', { name: 'Move button to a container within a shadow root' })
+        .click();
+      const secondScan = await consoleMessages.waitFor(isScanContextFromCallback, 2);
+      const shadowHostIds = await secondScan.args()[1]!.evaluate((scanContext: Array<Node>) =>
+        scanContext.map((node) => {
+          const root = node.getRootNode();
+          return root instanceof ShadowRoot ? root.host.id : null;
+        }),
+      );
+      expect(shadowHostIds.toSorted()).toEqual([
+        'shadow-dom-container-1',
+        'shadow-dom-container-2',
+      ]);
+    });
   });
 
   test.describe('API', () => {
